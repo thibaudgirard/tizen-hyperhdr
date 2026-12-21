@@ -22,7 +22,7 @@ export PATH="$PWD/.toolchain:$PATH" DOTNET_CLI_HOME="$PWD/.cache" NUGET_PACKAGES
 
 The test only opens a socket on 127.0.0.1 with an ephemeral port. The Python peer independently decodes the registration, dimensions, type, duration and pixels. It drops the first connection and checks that a second registration follows. The C# test also covers the NV12 matrix, the four edges, and the rejection of invalid metadata and settings.
 
-The installable result is **dist/Overscan-HyperHDR-0.1.3.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
+The installable result is **dist/Overscan-HyperHDR-0.1.4.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
 
 ## Sign and install
 
@@ -35,7 +35,7 @@ The installable result is **dist/Overscan-HyperHDR-0.1.3.tpk**, built from the U
 ```sh
 sdb connect TV_IP:26101
 sdb devices
-tizen install -n Overscan-HyperHDR-0.1.3.tpk -- dist
+tizen install -n Overscan-HyperHDR-0.1.4.tpk -- dist
 ```
 
 This command assumes that only one TV is connected. If a certificate error occurs, check the TV profile, DUID, expiry date and author key. Root access is not required. Do not uninstall Overscan to work around a signing problem with this project.
@@ -86,7 +86,7 @@ Once this is validated, a permanent host authorized by developer mode can run th
 
 Version 0.1.3 declares `on-boot="true"` and `auto-restart="true"` on the service. This was confirmed on the 75Q60R (QE75Q60RATXXC, firmware 1510.0) with a **partner**-level distributor certificate created through Apps2Samsung: after a power cut, the service restarts by itself and the source reappears in HyperHDR without opening the panel or running an SDB command. With a public-level certificate, these attributes may be ignored or the installation refused. The firmware does not expose `dlog` (`log_enable:disabled`), so check the result in HyperHDR. The service code has not changed: on launch, `OnCreate` restarts the session saved with **Start + remote resume**.
 
-1. Sign and install version 0.1.3. Note any installation refusal related to the manifest or privilege level.
+1. Sign and install version 0.1.3 or later. Note any installation refusal related to the manifest or privilege level.
 2. In the panel, select **Start + remote resume**, wait for the first images in HyperHDR, then leave the panel.
 3. Unplug the TV from the mains for 30 s, then turn it back on. Standby alone is not enough, because it can keep the process alive. Do not open the panel or run any SDB command.
 4. Success: the source appears in HyperHDR with no action. Where logs are available, `sdb dlog | grep OverscanHDR` shows `Service started` shortly after boot.
