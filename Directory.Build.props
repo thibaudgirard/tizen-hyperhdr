@@ -1,0 +1,1 @@
+<Project><PropertyGroup><PathMap>$(MSBuildThisFileDirectory)=/src/Overscan-HyperHDR/</PathMap></PropertyGroup></Project>

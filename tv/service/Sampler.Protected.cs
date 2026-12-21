@@ -49,8 +49,7 @@ namespace HueSyncProbe
 
         static ColourSampler _colourSampler;
         static bool _colourSamplerTried, _protectedActive;
-        /// True once RunSamplerOnly has started: the sampler is the only source.
-        static bool _samplerOnly;
+
         static string _colourSamplerStatus = "";
         static int _nextRound, _roundFailures;
         static long _restUntil, _protectedFrames, _protectedEpisodes, _failedRounds;
@@ -71,9 +70,8 @@ namespace HueSyncProbe
         /// straight back to one full-frame attempt; false when this TV cannot
         /// follow a protected picture and the normal backoff applies.
         /// </summary>
-        static bool FollowProtectedPicture(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
-            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, int hc, int vc, byte[] packet,
-            CaptureHealth status = null)
+        static bool FollowProtectedPicture(Action<int, int, byte[]> publish,
+            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, int hc, int vc, byte[] packet)
         {
             if (!_colourSamplerTried)
             {
@@ -152,18 +150,16 @@ namespace HueSyncProbe
                     {
                         byte[] raw = BuildSampledFrame(packet);
                         if (token.IsCancellationRequested || !_running) return true;
-                        bool published = publish(hc, vc, packet, null, raw, started / (double)Stopwatch.Frequency,
-                            returned / (double)Stopwatch.Frequency, _layoutBottom);
-                        if (published) _protectedFrames++;
-                        // The refused full-frame call started the menu's "No picture"
-                        // timer; a sampled frame is a picture and clears it.
-                        status?.Attempt(true, published, returned / (double)Stopwatch.Frequency);
+                        publish(hc, vc, raw);
+                        _protectedFrames++;
+
+
                     }
                     if ((returned - entered) * 1000 / Stopwatch.Frequency >= RetryFullFrameMs) break;
                 }
                 return true;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!(ex is System.IO.IOException || ex is System.Net.Sockets.SocketException))
             {
                 _colourSampler = null;
                 _colourSamplerStatus = "stopped (" + ex.GetType().Name + ")";
@@ -180,10 +176,10 @@ namespace HueSyncProbe
         /// unavailable, exactly as before. While the sampler keeps failing the
         /// menu is told there is no picture, as it is for a refused capture.
         /// </summary>
-        static void RunSamplerOnly(Func<int, int, byte[], ColourPalette[], byte[], double, double, bool, bool> publish,
-            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture, CaptureHealth status)
+        static void RunSamplerOnly(Action<int, int, byte[]> publish,
+            Action<string, string> log, CancellationToken token, Func<bool> shouldCapture)
         {
-            _samplerOnly = true;
+
             if (!_colourSamplerTried)
             {
                 _colourSamplerTried = true;
@@ -191,50 +187,28 @@ namespace HueSyncProbe
             }
             log("Sampler", "no full-frame capture; color sampler "
                 + (_colourSampler == null ? "unavailable: " : "in use: ") + _colourSamplerStatus);
-            if (_colourSampler == null) { status?.MarkUnavailable(); return; }
+            if (_colourSampler == null) {  return; }
 
-            int hc = Config.HorizontalZones, vc = Config.VerticalZones;
+            int hc = 16, vc = 9;
             var packet = new byte[(hc + vc) * 2 * 3];
-            ResetTemporalState((hc + vc) * 2);
+
             while (_running && !token.IsCancellationRequested)
             {
                 if (!shouldCapture())
                 {
-                    status?.Paused();
+
                     _protectedActive = false;
                     token.WaitHandle.WaitOne(100);
                     continue;
                 }
                 // FollowProtectedPicture hands back control every RetryFullFrameMs;
                 // with no full-frame path there is nothing to retry, so just go again.
-                if (FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet, status)) continue;
-                if (_colourSampler == null) { status?.MarkUnavailable(); return; }
+                if (FollowProtectedPicture(publish, log, token, shouldCapture, hc, vc, packet)) continue;
+                if (_colourSampler == null) {  return; }
                 // Resting after repeated failed rounds, or the sampler was not ready yet.
                 // A stop during the wait is not a capture fault.
-                if (_running && !token.IsCancellationRequested)
-                    status?.Attempt(false, false, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
-                token.WaitHandle.WaitOne(1000);
-            }
-        }
 
-        /// <summary>
-        /// One line for Technical details → Timings: why the sampler is used,
-        /// what the TV reports for it (slots, block size, settle time) and the
-        /// ring in use. Empty until the sampler has been tried.
-        /// </summary>
-        internal static string SamplerReport
-        {
-            get
-            {
-                if (!_colourSamplerTried) return "";
-                if (_colourSampler == null) return "Color sampler not in use: " + _colourSamplerStatus;
-                string text = "Color sampler (" + (_samplerOnly ? "no full-frame capture" : "copy-protected picture") + "): "
-                    + _colourSamplerStatus;
-                if (_pointX != null) text += "; " + _layoutPoints + " points" + (_layoutBottom ? "" : ", bottom edge not read");
-                ColourSampler sampler = _colourSampler;
-                if (sampler != null && sampler.LowInputLag != 0)
-                    text += "; Game Mode (low input lag " + sampler.LowInputLag + "), waiting " + sampler.SettleMs + " ms per read";
-                return text;
+                token.WaitHandle.WaitOne(1000);
             }
         }
 
@@ -322,69 +296,17 @@ namespace HueSyncProbe
             _nextRound = 0;
         }
 
-        /// Interpolates the ring in linear light, then the same gamut mapping,
-        /// temporal smoothing and raw copy as a captured frame.
+        /// Interpolates the ring in linear light and returns RGB24 samples.
         static byte[] BuildSampledFrame(byte[] packet)
         {
-            var targets = new double[_layoutZones * 3];
-            for (int zone = 0; zone < _layoutZones; zone++)
-            {
-                int a = _zoneBefore[zone] * 3, b = _zoneAfter[zone] * 3;
-                double w = _zoneWeight[zone];
-                LinearRgb colour = HueGamut.Map(new LinearRgb(
-                    _pointLinear[a] + (_pointLinear[b] - _pointLinear[a]) * w,
-                    _pointLinear[a + 1] + (_pointLinear[b + 1] - _pointLinear[a + 1]) * w,
-                    _pointLinear[a + 2] + (_pointLinear[b + 2] - _pointLinear[a + 2]) * w));
-                targets[zone * 3] = colour.R;
-                targets[zone * 3 + 1] = colour.G;
-                targets[zone * 3 + 2] = colour.B;
-            }
-            ApplyTemporalSmoothing(targets, packet);
-            var raw = new byte[targets.Length];
-            for (int i = 0; i < raw.Length; i++)
-                raw[i] = (byte)Clamp((int)Math.Round(LinearToSrgb(targets[i]) * 255.0), 0, 255);
-            return raw;
-        }
-
-#if CAPTURE_MEASUREMENT
-        /// Up to three lines for the diagnostic panel; null until a refusal was seen.
-        static string[] ProtectedStatus()
-        {
-            if (!_colourSamplerTried) return null;
-            if (_colourSampler == null) return new[] { "Protected fallback unavailable: " + _colourSamplerStatus };
-            var colours = new StringBuilder("ring " + (_layoutPoints + 1) / 2 + "/" + _layoutPoints + " cw from top-left:");
-            for (int p = 0; p < _layoutPoints; p += 2)
-            {
-                colours.Append(' ');
+            for (int z = 0; z < _layoutZones; z++)
                 for (int c = 0; c < 3; c++)
-                    colours.Append(Clamp((int)Math.Round(LinearToSrgb(_pointLinear[p * 3 + c]) * 255.0), 0, 255).ToString("X2"));
-            }
-            return new[]
-            {
-                "Protected fallback: " + _colourSamplerStatus,
-                "sampler frames " + _protectedFrames + " · episodes " + _protectedEpisodes + " · last pass "
-                    + _lastPassMs.ToString("F0", CultureInfo.InvariantCulture) + "ms · failed rounds " + _failedRounds
-                    + (_protectedActive ? " · active" : ""),
-                colours.ToString(),
-            };
+                {
+                    double a = _pointLinear[3 * _zoneBefore[z] + c];
+                    double b = _pointLinear[3 * _zoneAfter[z] + c];
+                    packet[3 * z + c] = (byte)Math.Round(255 * Colour.LinearToSrgb(a + (b-a)*_zoneWeight[z]));
+                }
+            return packet;
         }
-
-        /// Replaces the tail of the bounded panel report with the fallback's lines.
-        static string MergePanel(string panel, string[] extra)
-        {
-            if (extra == null || extra.Length == 0 || panel == null) return panel;
-            string[] report = panel.Split('\n');
-            int keep = Math.Max(0, Math.Min(report.Length, CaptureMeasurement.PanelLines - extra.Length));
-            var text = new StringBuilder();
-            for (int i = 0; i < keep; i++) text.Append(report[i]).Append('\n');
-            for (int i = 0; i < extra.Length; i++)
-            {
-                if (i > 0) text.Append('\n');
-                text.Append(extra[i].Length <= CaptureMeasurement.PanelColumns
-                    ? extra[i] : extra[i].Substring(0, CaptureMeasurement.PanelColumns - 1) + "…");
-            }
-            return text.ToString();
-        }
-#endif
     }
 }

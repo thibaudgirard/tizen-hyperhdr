@@ -1,0 +1,24 @@
+# Origine et architecture
+
+## Références inspectées
+
+| Projet et révision locale | Licence et dépendances observées | Capture et sortie | Décision |
+|---|---|---|---|
+| [Overscan](https://github.com/burkben/Overscan), `160b4809d6a0` | MIT avec notice MIT exzos. SDK Tizen.NET 1.1.9, cœur netstandard2.0, Json.NET privé et Bouncy Castle pour la chaîne Hue | `tv/service/Sampler.cs` appelle la capture du firmware et traite les plans NV12. `Sampler.Protected.cs` utilise le mesureur de couleurs en cas de refus. Découverte, appairage et session Hue Entertainment avec HueStream sur DTLS | Reprendre la capture, la validation des retours, le garde-fou du mesureur et le modèle panneau/service API 5. Retirer appairage, calculs de zones Hue, DTLS et dépendances associées. |
+| [HyperTizen](https://github.com/reisxd/HyperTizen/tree/9e71bf2f65e5b2e5d17e625ac5b60d680cc1a069), `9e71bf2` | GPLv3. Le projet de service cible tizen90, utilise SkiaSharp, Json.NET et Rssdp | `Capturer.cs` mesure des points via libvideoenhance, produit une image PNG/base64. Commandes JSON par WebSocket vers Hyperion/HyperHDR | Référence comparative. Aucun code, binaire ou asset repris. Le test de version du firmware dans ce projet ne rend pas son TPK compatible avec API 5. |
+| [tizen-os-ambilight](https://github.com/exzos28/tizen-os-ambilight/tree/8b132b06427ff7fb5c104008bfc445b834a913f6), `8b132b0` | MIT. Service tizen60 (Tizen 5.5) avec Google.FlatBuffers 25.2.10. ESP32 optionnel développé avec PlatformIO | Mesures de bord, UDP vers ESP32 ou image synthétique et FlatBuffers/TCP vers HyperHDR | Adapter `HyperHdrProtocol.cs` sous MIT. Conserver un client réseau distinct compatible netstandard2.0. Aucun composant ESP32 requis. |
+
+Les notices MIT des deux sources et la licence Apache 2.0 de Google.FlatBuffers sont incluses dans le TPK. Les bibliothèques Samsung restent fournies par le téléviseur. Les trois clones de travail sont exclus de la distribution. Le fork local part de la révision Overscan indiquée.
+
+## Chemin d’une image
+
+1. **Panneau** — `tv/ui` cible tizen50. La télécommande modifie les réglages enregistrés avec Tizen Preference au démarrage de la diffusion. AppControl transmet les commandes à l’identifiant propre au fork. Seul le panneau du paquet peut démarrer ou arrêter le service.
+2. **Capture** — `tv/service` cible tizen50. Le service conserve le contrat natif 32 bits et le contrôle de retour et de géométrie d’Overscan. Il choisit une taille native connue en amont et réutilise les plans. Un retour invalide ne déclenche aucun envoi. Après plusieurs refus explicites, le mesureur périphérique amont peut prendre le relais. Il n’existe aucune garantie de disponibilité de ces bibliothèques privées sur un autre firmware.
+3. **Couleurs** — `core/Images.cs` sous-échantillonne directement dans le vecteur RGB24 avec la matrice YUV à plage limitée utilisée par Overscan. En mode périphérique, les échantillons forment un anneau dans l’ordre haut, droite, bas, gauche. Chaque pixel de l’image synthétique prend la couleur du bord le plus proche. Aucun double lissage ni application du gamut Hue. La conversion ne transmet pas les métadonnées HDR et ne réalise pas de tone mapping PQ.
+4. **Transport** — `Connection` enregistre l’origine et exige la priorité confirmée. Chaque requête porte une longueur big-endian sur quatre octets et un FlatBuffer conforme au [schéma HyperHDR](https://github.com/awawa-dev/HyperHDR/blob/master/include/flatbuffers/parser/hyperhdr_request.fbs). L’image porte le type RawImage et une durée de 1500 ms pour libérer une image périmée. Le paquet image est construit une fois par session, puis ses pixels sont remplacés en place.
+5. **Charge et reprise** — Un seul thread de travail, aucune file de trames. La capture suivante attend la réponse précédente. Cela borne la mémoire et réduit la cadence si le LAN ralentit. TCP_NODELAY, connexion limitée à 3 s, lectures et écritures limitées à 2 s par opération. Sur erreur, fermeture puis nouvelle inscription après 0,5 à 8 s. Arrêter ferme la socket. Un journal périodique rapporte la cadence confirmée. Avec 96 × 54 à 10 images/s, la charge RGB théorique est de 155 520 octets/s hors enveloppes.
+6. **Home Assistant** — Extension envisagée côté Pi. Un adaptateur pourra observer l’origine et la priorité via HyperHDR, exposer un capteur de présence de la source et contrôler la sortie LED. Pour commander la capture TV à distance, il faudra un canal authentifié distinct. Aucun service de commande HTTP, identifiant HA ou abonnement MQTT dans cette version.
+
+## Points à mesurer sur le 75Q60R
+
+Le coût de capture du firmware peut dominer le coût réseau. Comparer les résolutions à cadence identique, puis les cadences à résolution identique. Valider les couleurs avec une mire avant de modifier les coefficients. Le compteur d’images confirmées ne mesure pas le délai entre la présentation d’un pixel et l’allumage du ruban.

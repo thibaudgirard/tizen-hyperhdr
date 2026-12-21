@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>netstandard2.0</TargetFramework><DebugType>None</DebugType></PropertyGroup><ItemGroup><PackageReference Include="Google.FlatBuffers" Version="25.2.10" /></ItemGroup></Project>

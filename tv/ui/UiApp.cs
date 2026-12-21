@@ -1,395 +1,151 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
+using System.Linq;
+using Service;
 using Tizen.Applications;
 using Tizen.NUI;
-using TizenHueSync.Panel;
+using Tizen.NUI.BaseComponents;
 using NuiTimer = Tizen.NUI.Timer;
 
-namespace HueSyncProbe.Ui
+class UiApp : NUIApplication
 {
-    /// <summary>The existing panel now controls the local light owner via AppControl.</summary>
-    class UiApp : NUIApplication
+    readonly string[] labels={"Adresse IP · octet 1","Octet 2","Octet 3","Octet 4","Port TCP","Priorité","Largeur RGB24","Images/s maximum","Largeur de capture","Démarrer","Démarrer + reprise à distance","Arrêter","Actualiser"};
+    int[] values={192,168,1,10,19400,150,96,10,640};
+    readonly int[] max={255,255,255,255,65535,250,320,30,640};
+    readonly int[] min={0,0,0,0,1,50,64,1,320};
+    int row; string digits="", state=""; TextLabel label;
+    private NuiTimer resumeTimer;
+    private readonly Stopwatch resumeWait = new Stopwatch();
+    private bool waitingForImage;
+    private bool resumeRequestPending;
+    string Spec()=>string.Join(".",values.Take(4))+" "+string.Join(" ",values.Skip(4));
+    protected override void OnCreate()
     {
-        private const string ServiceAppId = "org.tizenhuesync.tv.service";
-        private const double HoldLeaseSeconds = 8;
-        private Window _window;
-        private PanelRenderer _renderer;
-        private readonly PanelNavigation _navigation = new PanelNavigation();
-        private NuiTimer _repaint;
-        private bool _foreground = true;
-        private readonly PanelLightColours _lightColours = new PanelLightColours();
-        private bool _sending;
-        private bool _reached, _enabled;
-        private string _area = "", _error = "", _serviceState = "waiting", _stats = "", _warning = "", _capture = "", _captureProblem = "", _update = "";
-        private int _pendingPower = -1, _lastPower = -1;
-        private int _optimistic = -1;
-        private DateTime _optimisticUntil, _nextRequest, _requestStarted;
-        private AppControl _request;
-        private long _requestId;
-        private int _requestPower = -1, _failedRequests;
-        private string _connectionError = "";
-        private string _startup = "", _shutdown = "";
-        private readonly Stopwatch _closing = new Stopwatch();
-        private bool _exiting, _startOnClose;
-        private PanelColourChoice _colourChoice = new PanelColourChoice();
-        private PanelResponseChoice _responseChoice = new PanelResponseChoice();
-        private PanelBrightnessChoice _brightnessChoice = new PanelBrightnessChoice();
-        private PanelAreaChoice _areaChoice = new PanelAreaChoice();
-        private readonly PanelSetup _setup = new PanelSetup();
-        private bool _refreshAreas = true, _areasLoading;
-        private string _areasError = "";
-
-        protected override void OnCreate()
+        base.OnCreate();
+        if(Preference.Contains("settings"))
         {
-            base.OnCreate();
-            PanelRenderer.RegisterFonts();
-            BuildUi();
-            _repaint = new NuiTimer(250);
-            _repaint.Tick += OnRepaint;
-            _repaint.Start();
-            SendControl();
+            string saved=Preference.Get<string>("settings");
+            try{new Settings(saved); values=saved.Replace("."," ").Split((char)32).Select(int.Parse).ToArray();}catch(FormatException){}
         }
+        var win=Window.Instance; var size=win.WindowSize;
+        label=new TextLabel("") {Size2D=size,MultiLine=true,PixelSize=size.Height/24f,TextColor=Color.White,
+            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        win.Add(label); win.KeyEvent+=KeyEvent; Draw();
+        resumeTimer = new NuiTimer(500);
+        resumeTimer.Tick += CheckResume;
+        resumeWait.Start();
+        resumeTimer.Start();
+        Send("panel_opened");
+    }
 
-        private void BuildUi()
+    private bool CheckResume(object sender, NuiTimer.TickEventArgs e)
+    {
+        if (resumeWait.Elapsed >= TimeSpan.FromSeconds(10))
         {
-            _window = Window.Instance;
-            _window.KeyEvent += OnKeyEvent;
-            _renderer = new PanelRenderer(_window);
-            Render();
+            CancelAutoClose();
+            Draw();
+            return false;
         }
-
-        private PanelViewState ViewState()
+        if (waitingForImage && !resumeRequestPending)
         {
-            bool on = _enabled;
-            if (_optimistic >= 0 && DateTime.UtcNow < _optimisticUntil) on = _optimistic == 1;
-            else _optimistic = -1;
-            return new PanelViewState
-            {
-                Reached = _reached, Enabled = on, ServiceState = _serviceState,
-                Starting = _closing.IsRunning && _startOnClose,
-                PowerPending = _pendingPower >= 0 || _requestPower >= 0 || on != _enabled,
-                ConnectionError = _connectionError, Error = _error, Warning = _warning,
-                Areas = _areaChoice, Colours = _colourChoice, AreasLoading = _areasLoading,
-                Response = _responseChoice, Brightness = _brightnessChoice,
-                AreasError = _areasError, Startup = _startup, Shutdown = _shutdown, Stats = _stats, Capture = _capture, CaptureProblem = _captureProblem,
-                Setup = _setup, LightColours = _lightColours.Current(MonotonicSeconds()), Sending = _sending, UpdateVersion = _update,
-            };
+            resumeRequestPending = true;
+            Send("resume_status");
         }
+        return resumeWait.IsRunning;
+    }
 
-        private static double MonotonicSeconds() { return Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency; }
-        private void Render() { if (!_foreground && !_closing.IsRunning) return; _renderer.Render(PanelScene.Create(_navigation, ViewState())); }
+    private void CancelAutoClose()
+    {
+        resumeWait.Stop();
+        resumeTimer?.Stop();
+        waitingForImage = false;
+    }
 
-        private bool OnRepaint(object sender, NuiTimer.TickEventArgs e)
+    private static bool IsTrue(AppControl reply, string key) =>
+        reply != null && reply.ExtraData.TryGet(key, out string value) && value == "true";
+
+    private void OnReply(string command, AppControl reply)
+    {
+        resumeRequestPending = false;
+        state = reply != null && reply.ExtraData.TryGet("state", out string message)
+            ? message : "Service indisponible";
+        if (resumeWait.IsRunning && command == "panel_opened")
         {
-            if (_closing.IsRunning)
-            {
-                // A service failure must not trap the user in the panel.
-                if (_closing.Elapsed.TotalSeconds >= (_startOnClose ? 4 : 1))
-                {
-                    if (_startOnClose) FailStart("The TV service did not confirm sync. Try again or press BACK to watch TV.");
-                    else FinishClose();
-                }
-                return true;
-            }
-            if (_request != null && (DateTime.UtcNow - _requestStarted).TotalSeconds > 4)
-            {
-                FailRequest("The Hue service did not reply.\nRestart the TV, then open Overscan again.");
-            }
-            if (_foreground && _request == null && _failedRequests < 3 && DateTime.UtcNow >= _nextRequest) SendControl();
-            Render();
-            return true;
+            waitingForImage = IsTrue(reply, "resuming");
+            if (!waitingForImage) CancelAutoClose();
         }
-
-        private static string Read(AppControl reply, string key)
+        if (waitingForImage && IsTrue(reply, "image_acknowledged"))
         {
-            return reply.ExtraData.TryGet(key, out string value) ? value : "";
-        }
-
-        private void SendControl()
-        {
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
-            _requestStarted = DateTime.UtcNow;
-            long id = ++_requestId;
-            int power = _pendingPower;
-            _pendingPower = -1;
-            _requestPower = power;
-            try
-            {
-                var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
-                _setup.WriteRequest((key, value) => request.ExtraData.Add(key, value));
-                request.ExtraData.Add("hold_seconds", (_foreground ? HoldLeaseSeconds : 0).ToString(CultureInfo.InvariantCulture));
-                if (_setup.Ready)
-                {
-                    if (power >= 0) request.ExtraData.Add("enabled", power == 1 ? "true" : "false");
-                    _colourChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
-                    _responseChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
-                    _brightnessChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
-                    // While the brightness picker is open the lights show its highlighted level.
-                    string preview = _navigation.BrightnessPreview;
-                    if (preview != null) request.ExtraData.Add("brightness_preview", preview);
-                    _areaChoice.WriteRequest((key, value) => request.ExtraData.Add(key, value));
-                    if (_refreshAreas) { request.ExtraData.Add("areas_refresh", "true"); _refreshAreas = false; }
-                }
-                _request = request;
-                AppControl.SendLaunchRequest(request, (launch, reply, result) =>
-                {
-                    if (id != _requestId) return;
-                    try
-                    {
-                        if (result != AppControlReplyResult.Succeeded || reply == null)
-                        {
-                            FailRequest("The TV could not start the Hue service.\nRestart the TV, then try again.");
-                            return;
-                        }
-                        string version = Read(reply, "version");
-                        if (version != PanelProtocol.Version)
-                        {
-                            FailRequest("An older Hue service is still running.\nRestart the TV to load " + PanelProtocol.Version + ".");
-                            return;
-                        }
-                        ReadStatus(reply);
-                        _request = null; _requestPower = -1;
-                        _reached = true; _connectionError = ""; _failedRequests = 0;
-                        if (_pendingPower >= 0) _nextRequest = DateTime.MinValue;
-                    }
-                    catch (Exception ex) { FailRequest("Could not read the Hue service reply (" + ex.GetType().Name + ")."); }
-                });
-            }
-            catch (Exception ex)
-            {
-                FailRequest("The TV could not launch the Hue service (" + ex.GetType().Name
-                    + ").\nRestart the TV or reinstall " + PanelProtocol.Version + ".");
-            }
-        }
-
-        private void ReadStatus(AppControl reply)
-        {
-            if (_setup.ReadStatus(key => Read(reply, key))) ClearBridgeIntents();
-            _enabled = Read(reply, "enabled") == "true";
-            _area = Read(reply, "area");
-            _serviceState = Read(reply, "state");
-            _error = Read(reply, "error");
-            _stats = Read(reply, "stats");
-            _capture = Read(reply, "capture");
-            _captureProblem = Read(reply, "capture_problem");
-            _update = Read(reply, "update_version");
-            _sending = Read(reply, "sending") == "true" && _serviceState == "streaming";
-            _lightColours.Read(Read(reply, "light_colours"), Read(reply, "area_id"), MonotonicSeconds());
-            _warning = Read(reply, "warning");
-            if (_setup.Stage == "ready" && _setup.Message.Length != 0) _warning = _setup.Message;
-            _startup = Read(reply, "startup");
-            _shutdown = Read(reply, "shutdown");
-            _colourChoice.ReadStatus(Read(reply, "colour_mode"));
-            _responseChoice.ReadStatus(Read(reply, "response_mode"));
-            _brightnessChoice.ReadStatus(Read(reply, "brightness"));
-            _areaChoice.ReadStatus(Read(reply, "area_id"), _area, Read(reply, "areas"));
-            _areasLoading = Read(reply, "areas_loading") == "true";
-            _areasError = Read(reply, "areas_error");
-        }
-
-        private void ClearBridgeIntents()
-        {
-            _pendingPower = _lastPower = _optimistic = _requestPower = -1;
-            _areaChoice = new PanelAreaChoice(); _colourChoice = new PanelColourChoice();
-            _responseChoice = new PanelResponseChoice();
-            _brightnessChoice = new PanelBrightnessChoice();
-            _refreshAreas = true;
-            _lightColours.Clear();
-        }
-
-        private void FailRequest(string error)
-        {
-            if (_pendingPower < 0 && _requestPower >= 0) _pendingPower = _requestPower;
-            _requestPower = -1;
-            _request = null; _requestId++;
-            _reached = false; _connectionError = error;
-            _failedRequests++;
-            _refreshAreas = true;
-            _nextRequest = DateTime.UtcNow.AddSeconds(2);
-            Tizen.Log.Info("TizenHueSync", error.Replace('\n', ' '));
-            // Tizen retains reply callbacks until a reply arrives. Bound
-            // automatic retries when a crashed/old service never answers.
-        }
-
-        private void ReleaseHold()
-        {
-            try
-            {
-                var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
-                _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
-                if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
-                PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
-                AppControl.SendLaunchRequest(request);
-            }
-            catch (Exception) { /* the eight-second lease still expires */ }
-        }
-
-        private void ClosePanel(bool start = false)
-        {
-            _foreground = false;
-            _startOnClose = start;
-            _closing.Restart();
-            // Keep the process alive until the service acknowledges release.
-            // Previously BACK sent a one-way request and immediately exited;
-            // if it was lost, the last eight-second hold had to expire.
-            long closeId = ++_requestId;
-            _request = null;
-            _requestPower = -1;
-            try
-            {
-                var request = new AppControl { ApplicationId = ServiceAppId, Operation = AppControlOperations.Default };
-                _setup.WriteContext((key, value) => request.ExtraData.Add(key, value));
-                if (!_setup.Ready) request.ExtraData.Add("setup_cancel", "true");
-                PanelCloseRequest.WriteClose((key, value) => request.ExtraData.Add(key, value),
-                    _setup.Ready ? _lastPower : -1, _areaChoice, _colourChoice, _responseChoice, _brightnessChoice);
-                // Capture the requested choices before a reply updates the list.
-                string wantedArea = _areaChoice.Selected, wantedColour = _colourChoice.Selected;
-                string wantedResponse = _responseChoice.Selected, wantedBrightness = _brightnessChoice.Selected;
-                AppControl.SendLaunchRequest(request, (launch, reply, result) =>
-                {
-                    if (closeId != _requestId || !_closing.IsRunning) return;
-                    if (!_startOnClose)
-                    {
-                        if (result == AppControlReplyResult.Succeeded && reply != null) FinishClose();
-                        return;
-                    }
-                    try
-                    {
-                        if (result != AppControlReplyResult.Succeeded || reply == null)
-                        { FailStart("The TV service could not confirm sync. Try again or open Help & details."); return; }
-                        if (Read(reply, "version") != PanelProtocol.Version)
-                        { FailStart("An older Hue service is still running. Restart the TV to load " + PanelProtocol.Version + "."); return; }
-                        ReadStatus(reply);
-                        _pendingPower = -1;
-                        _optimistic = -1;
-                        if (PanelCloseRequest.StartWasAccepted(Read(reply, "version"), Read(reply, "enabled"),
-                            Read(reply, "state"), Read(reply, "warning"), wantedArea, Read(reply, "area_id"),
-                            wantedColour, Read(reply, "colour_mode"), wantedResponse, Read(reply, "response_mode"),
-                            wantedBrightness, Read(reply, "brightness"))) FinishClose();
-                        else FailStart("Sync or a setting wasn't confirmed. Open Help & details before trying again.", true);
-                    }
-                    catch (Exception ex) { FailStart("Could not read the start reply (" + ex.GetType().Name + ")."); }
-                });
-            }
-            catch (Exception)
-            {
-                if (start) FailStart("The TV could not send the start request. Try again or open Help & details.");
-                else FinishClose();
-            }
-        }
-
-        private void FailStart(string error, bool replied = false)
-        {
-            _closing.Reset();
-            _startOnClose = false;
-            _foreground = true; _renderer?.ResumeMotion();
-            _pendingPower = _lastPower = _optimistic = -1;
-            FailRequest(error); // invalidates a late close reply as well
-            if (replied)
-            {
-                _reached = true;
-                _connectionError = "";
-                if (_warning.Length == 0) _warning = error;
-            }
-            Render();
-        }
-
-        private void FinishClose()
-        {
-            if (_exiting) return;
-            _exiting = true;
-            _renderer?.PauseMotion();
+            CancelAutoClose();
             Exit();
+            return;
         }
-
-        private void OnKeyEvent(object sender, Window.KeyEventArgs e)
-        {
-            if (e.Key.State != Key.StateType.Down) return;
-            string keyName = e.Key.KeyPressedName;
-            string digitName = keyName.StartsWith("KP_", StringComparison.Ordinal) ? keyName.Substring(3) : keyName;
-            if (digitName.Length == 1 && digitName[0] >= '0' && digitName[0] <= '9')
-            { _navigation.EnterIpDigit(digitName[0] - '0', ViewState()); Render(); return; }
-            PanelKey key;
-            switch (e.Key.KeyPressedName)
-            {
-                case "Up": key = PanelKey.Up; break;
-                case "Down": key = PanelKey.Down; break;
-                case "Left": key = PanelKey.Left; break;
-                case "Right": key = PanelKey.Right; break;
-                case "Return": case "KP_Enter": case "Select": case "Enter": key = PanelKey.Accept; break;
-                case "XF86Back": case "Escape": case "BackSpace": key = PanelKey.Back; break;
-                default: return;
-            }
-            if (_closing.IsRunning)
-            {
-                if (key == PanelKey.Back) { _startOnClose = false; _closing.Restart(); }
-                return;
-            }
-            PanelAction action = _navigation.Handle(key, ViewState());
-            switch (action.Kind)
-            {
-                case PanelActionKind.Close: ClosePanel(); return;
-                case PanelActionKind.StartAndClose:
-                    _pendingPower = _lastPower = _optimistic = 1;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
-                    ClosePanel(true);
-                    if (!_exiting) Render();
-                    return;
-                case PanelActionKind.Power:
-                    _pendingPower = _lastPower = _optimistic = action.Value == "true" ? 1 : 0;
-                    _optimisticUntil = DateTime.UtcNow.AddSeconds(3);
-                    break;
-                case PanelActionKind.Area: _areaChoice.Select(action.Value); break;
-                case PanelActionKind.Colour: _colourChoice.Select(action.Value); break;
-                case PanelActionKind.Response: _responseChoice.Select(action.Value); break;
-                case PanelActionKind.Brightness: _brightnessChoice.Select(action.Value); break;
-                case PanelActionKind.Preview: break; // only needs the request sent below
-                case PanelActionKind.RefreshAreas: _refreshAreas = true; break;
-                case PanelActionKind.Setup:
-                    if (action.Value == "reset") ClearBridgeIntents();
-                    _setup.Request(action.Value, action.Parameter);
-                    break;
-                case PanelActionKind.CancelSetup: _setup.Cancel(); break;
-            }
-            if (action.Kind != PanelActionKind.None)
-            {
-                _nextRequest = DateTime.MinValue;
-                _failedRequests = 0;
-                // Dispatch immediately when free; preserve the fast power-off path.
-                if (_request == null) SendControl();
-            }
-            Render();
-        }
-
-        protected override void OnPause()
-        {
-            base.OnPause(); _foreground = false; _renderer?.PauseMotion(); ReleaseHold();
-        }
-        protected override void OnResume()
-        {
-            base.OnResume();
-            if (_closing.IsRunning) return;
-            _foreground = true; _renderer?.ResumeMotion(); _nextRequest = DateTime.MinValue; _failedRequests = 0;
-            _refreshAreas = true;
-        }
-        protected override void OnTerminate()
-        {
-            _foreground = false;
-            ReleaseHold();
-            _repaint?.Stop();
-            _renderer?.Dispose();
-            base.OnTerminate();
-        }
+        Draw();
     }
-
-    static class Program
+    void Draw()
     {
-#if RENDERER_SANDBOX
-        static void Main(string[] args) => new PanelSandboxApp().Run(args);
-#else
-        static void Main(string[] args) => new UiApp().Run(args);
-#endif
+        string lines=string.Join("\n",labels.Select((l,i)=>(row==i?"›  ":"")+l+(i<9?"     "+values[i]:"")));
+        string hint = waitingForImage ? "Reprise du flux… Appuyez sur une flèche pour garder le panneau ouvert."
+            : "↑ ↓ choisir     ← → modifier     OK appliquer     Retour quitter";
+        label.Text="Overscan-HyperHDR\n"+string.Join(".",values.Take(4))+"   ·   "+state+"\n\n"+lines+"\n\n"+hint;
     }
+    void Send(string cmd)
+    {
+        try
+        {
+            var r=new AppControl{ApplicationId="org.overscan.hyperhdr.service",Operation=AppControlOperations.Default};
+            r.ExtraData.Add("command",cmd);
+            if(cmd=="start" || cmd=="start_remote"){new Settings(Spec()); Preference.Set("settings",Spec()); r.ExtraData.Add("settings",Spec());}
+            AppControl.SendLaunchRequest(r, (a, reply, result) => OnReply(cmd, reply));
+        }
+        catch(Exception ex){CancelAutoClose();state=ex.Message;Draw();}
+    }
+    void KeyEvent(object sender,Window.KeyEventArgs e)
+    {
+        if(e.Key.State!=Key.StateType.Down)return;
+        CancelAutoClose();
+        string key=e.Key.KeyPressedName;
+        if(key=="XF86Back"||key=="Escape"||key=="Back"||key=="BackSpace"){Exit();return;}
+        if(key.StartsWith("KP_"))key=key.Substring(3);
+        if(key.Length==1 && char.IsDigit(key[0]) && row<9 && row!=6 && row!=8)
+        {
+            digits+=key; if(!int.TryParse(digits,out int n)||n>max[row]){digits=key;n=int.Parse(key);}
+            if(n>=min[row]) values[row]=n;
+        }
+        else
+        {
+            digits="";
+            if(key=="Down")row=(row+1)%labels.Length;
+            if(key=="Up")row=(row+labels.Length-1)%labels.Length;
+            if((key=="Left"||key=="Right")&&row<9)
+            {
+                int d=key=="Left"?-1:1;
+                if(row==6 || row==8)
+                {
+                    int[] opts=row==6?new[]{64,96,160,320}:new[]{320,640};
+                    values[row]=opts[(Array.IndexOf(opts,values[row])+d+opts.Length)%opts.Length];
+                }
+                else values[row]=Math.Min(max[row],Math.Max(min[row],values[row]+d));
+            }
+            if(key=="Return"||key=="Enter"||key=="Select")
+            {
+                switch (row)
+                {
+                    case 9: Send("start"); break;
+                    case 10: Send("start_remote"); break;
+                    case 11: Send("stop"); break;
+                    case 12: Send("status"); break;
+                    default: row++; break;
+                }
+            }
+        }
+        Draw();
+    }
+    protected override void OnTerminate()
+    {
+        CancelAutoClose();
+        resumeTimer?.Dispose();
+        base.OnTerminate();
+    }
+    static void Main(string[] args)=>new UiApp().Run(args);
 }

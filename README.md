@@ -1,86 +1,13 @@
-# Overscan
+# Overscan-HyperHDR
 
-**Your Hue lights, in time with your TV. Free and open source.**
+Application Ambilight pour TV Samsung. Le service Tizen envoie des images RGB24 au serveur FlatBuffers de HyperHDR sur le réseau local. Le Raspberry Pi conserve le placement des LED, le lissage, la calibration et le pilotage des WS2812. Aucun pont Hue ni périphérique HDMI supplémentaire requis.
 
-Overscan captures colors on a Samsung Tizen TV and streams them directly to a
-Philips Hue Bridge. Once installed, everything runs on the TV: no sync box or
-computer left running during playback.
+**Version 0.1.3 expérimentale.** Avec un certificat partner (Apps2Samsung), le service démarre seul au boot de la TV et reprend la session enregistrée par **Démarrer + reprise à distance** (confirmé sur le 75Q60R). Une reprise via le lancement du panneau SDB a été confirmée sur le Samsung 75Q60R avec la version 0.1.1. La version 0.1.2 ferme le panneau au premier acquittement de HyperHDR lorsqu’une reprise est en cours. Cette fermeture reste à vérifier sur la TV.
 
-![Overscan TV menu](docs/images/menu.png)
+- [Compiler, signer, installer et tester](docs/GUIDE.md)
+- [Analyse des trois dépôts et architecture](docs/ARCHITECTURE.md)
+- [Licence MIT](LICENSE) et [notice MIT héritée](LICENSE.upstream)
 
-*Layout preview with synthetic room data. Actual TV rendering can differ.*
+Pour un premier essai, activer le serveur FlatBuffers sur le Pi, saisir son IPv4 dans le panneau TV et conserver le port 19400, la priorité 150, la capture 640 × 360, la sortie 96 × 54 et le plafond de 10 images/s. Démarrer puis utiliser Retour pour reprendre la lecture. Le service reste commandable en rouvrant le panneau.
 
-## Why I built this
-
-I am a huge fan of Samsung The Frame series TVs.  I am also a big fan of Hue lights.  I love the smart TV functionality
-on Frame TVs but was frustrated by the requirement of using a an HDMI Box to connect with Hue Lights.  I was overjoyed
-when I heard about the official Hue app on the Tizen store.  Unfortunately the app is not
-available for 2019 Frame TVs.  Every avenue I explored indicated that there was just
-no service or API to call.  The thing is that the TV has [ACR](https://en.wikipedia.org/wiki/Automatic_content_recognition) so
-I knew that it had some sort of method to do screen capture.  After a lot of trial, error,
-and research, I was able to get a functional prototype.
-I hope you enjoy this as much as I do.  I still am not totally sold on how the colors work,
-and I only tested this with downlights, so I would love feedback and more test results from you.
-
-## What it does
-
-- Pairs with your Hue Bridge on first launch and remembers the room on each TV.
-- Starts or resumes syncing with one remote action.
-- Restores the lights' previous settings when you stop.
-- Offers Average color blending and an experimental Dominant color style.
-- Has a Brightness setting, from Dim to Brightest, for how strongly the lights
-  follow the picture.
-- Includes a response setting for comparing how quickly and how smoothly the
-  lights follow the picture. Output-clocked is the default.
-- Lets you change bridges or rerun pairing from Help & details.
-
-## Try it
-
-This is the **1.2.5 prerelease**. Build an installer using the
-[build guide](docs/BUILDING.md), then follow the [installation and pairing
-guide](docs/INSTALL.md). Downloadable installers will be listed under
-[Releases](https://github.com/burkben/Overscan/releases) when available.
-
-You'll need a Samsung Tizen TV, a Hue Bridge, and Entertainment-compatible Hue
-lights arranged in an Entertainment area using the Hue phone app. The TV and
-bridge must be on the same network. TVs sharing one bridge must take turns
-syncing.
-
-**Working sync has been tested on two Samsung Frame TVs: a 2019 LS03R and a
-2022 LS03B.** On the 2019 Frame (Tizen 5.0), confirmed tests include
-built-in video and HDMI capture, Start/Resume, Stop, Room, Color and BACK.
-See the [tested-TV records and checklist](docs/TESTING.md) for model-specific
-results and the checks still needed for 1.2.x.
-
-Compatibility beyond those two TVs has not been verified by the maintainer.
-The capture interface varies
-by device, so installing successfully does not establish working video capture.
-A [2024 Tizen 9 TV has been reported](https://github.com/burkben/Overscan/issues/1)
-without the capture interface. From 1.2.3 Overscan follows that TV's color
-sampler instead, and on November 15 its reporter confirmed that the 1.2.3
-release works there. Their earlier tests used a simulated bridge rather than
-Hue lights. On a TV with neither, the menu says capture is unavailable.
-[Share a successful test or a problem on your TV](https://github.com/burkben/Overscan/issues/new?template=bug_report.yml)
-to help expand the baseline.
-
-[Remote controls](docs/tv-menu.md) · [Color styles](docs/colour-comparison.md) ·
-[How it works](docs/architecture-native-tv.md) · [Contributing](CONTRIBUTING.md)
-
-## Standing on the shoulders of giants
-
-**A particular thank-you to [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)**
-and its maintainers and contributors. Their work on TV discovery, signing and
-sideloading made getting this app onto a real Samsung TV practical. It is our
-recommended installation tool.
-
-Overscan also builds on [exzos's tizen-os-ambilight research and code](https://github.com/exzos28/tizen-os-ambilight),
-the Samsung/Tizen .NET ecosystem, Bouncy Castle, Json.NET and the wider open-source
-community. See [Acknowledgments](ACKNOWLEDGEMENTS.md) for the people and projects
-behind it.
-
-## License
-
-Overscan is [MIT-licensed](LICENSE). Adapted upstream code retains its
-[original MIT notice](LICENSE.upstream); bundled libraries retain their own
-[license notices](THIRD_PARTY_NOTICES.md). Overscan is an independent community
-project, unaffiliated with Samsung or Signify/Philips Hue.
+Le mode **Image complète** transporte une réduction de la capture. Le mode **Couleurs de bord** transporte une image synthétique issue des mesures périphériques. Le second mode suffit pour le ruban mais son centre ne représente pas le contenu à l’écran. Le flux TCP circule en clair. Utiliser uniquement un LAN de confiance et limiter l’accès au port du Pi.
