@@ -63,8 +63,11 @@ namespace HueSyncProbe
                     if((!valid || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) && gate.Attempts%50==1) log("Capture","Image refused or invalid metadata ("+ret+")");
                     if(ret!=CopyProtected){refused=0;_protectedActive=false;}
                     else if(++refused>=RefusalsBeforeSampler)
-                        FollowProtectedPicture(edges,log,token,()=>true,16,9,ring);
-                    token.WaitHandle.WaitOne(Math.Max(0,(1000+s.Fps-1)/s.Fps-(int)clock.ElapsedMilliseconds));
+                    {
+                        // Edge frames are already paced; go straight back to one full-frame attempt.
+                        if(FollowProtectedPicture(edges,log,token,()=>true,16,9,ring)) continue;
+                    }
+                    token.WaitHandle.WaitOne(gate.DelayMs((1000+s.Fps-1)/s.Fps,(int)clock.ElapsedMilliseconds));
                 }
             }
             finally

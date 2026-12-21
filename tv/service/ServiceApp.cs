@@ -20,6 +20,7 @@ namespace HueSyncProbe
         {
             base.OnCreate();
             Tizen.Log.Info("OverscanHDR", "Service started");
+            ResetSamplerGuard();
             try
             {
                 if (!Preference.Contains(ResumeSettings)) return;
@@ -35,6 +36,15 @@ namespace HueSyncProbe
                 state = ex.Message;
                 Tizen.Log.Warn("OverscanHDR", state);
             }
+        }
+
+        // Must run before the capture thread can load the sampler.
+        private static void ResetSamplerGuard()
+        {
+            var outcome = SamplerGuard.Outcome.NothingToClear; string step = null; Exception failure = null;
+            try { outcome = SamplerGuard.ResetOncePerBoot(BootIdentity.Current(), out step); }
+            catch (Exception ex) { failure = ex; }
+            Tizen.Log.Info("OverscanHDR", SamplerGuard.Describe(outcome, step, failure));
         }
 
         void Start(Settings s)
