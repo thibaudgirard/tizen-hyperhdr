@@ -4,7 +4,7 @@ Ambient lighting for Samsung TVs, driven by [HyperHDR](https://github.com/awawa-
 
 > **Based on [Overscan](https://github.com/burkben/Overscan) by [burkben](https://github.com/burkben) and contributors.** The capture path, the protected-content fallback and the panel/service design come from that project. This one replaces its Philips Hue output with HyperHDR. If you have Hue lights, use Overscan. See [Credits](#credits).
 
-**Version 0.2.0, experimental and not yet tested on a TV.** It adds a redesigned English panel and capture fixes ported from Overscan 1.2.10. The last version tested on a TV is [0.1.3](https://github.com/thibaudgirard/tizen-hyperhdr/releases/tag/v0.1.3), whose interface is in French.
+**Version 0.2.1, experimental and not yet validated on a TV.** It adds a redesigned English panel and capture fixes ported from Overscan 1.2.10. The last version tested on a TV is [0.1.3](https://github.com/thibaudgirard/tizen-hyperhdr/releases/tag/v0.1.3), whose interface is in French.
 
 With version 0.1.3 and a partner-level certificate (Apps2Samsung), the service starts by itself when the TV boots and resumes the saved session (confirmed on the 75Q60R). Resuming by launching the panel over SDB was confirmed on the Samsung 75Q60R with version 0.1.1. Version 0.1.2 closes the panel on the first HyperHDR acknowledgement while a session is resuming. That automatic close has yet to be verified on the TV.
 

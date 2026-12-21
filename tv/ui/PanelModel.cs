@@ -20,7 +20,7 @@ namespace Panel
 
         // Last service reply.
         public bool Reached, Failed, Running, Stopping, Restarting, Resuming;
-        public string State = "", Error = "", Active = "";
+        public string State = "", Error = "", Active = "", ForcedStop = "";
 
         Row lastSetting = Row.Address;
         int[] before;
@@ -31,6 +31,14 @@ namespace Panel
         public bool Busy => Stopping || Restarting;
         public bool Dirty => Running && !Busy && Active.Length > 0 && Active != Spec;
         public bool Streaming => Running && !Busy && (State == "Full image" || State == "Edge colours");
+
+        /// <summary>No answer. While stopping, the service may be restarting itself, so keep trying for a while.</summary>
+        public void NoReply(double busySeconds)
+        {
+            if (Busy && busySeconds < 20) return;
+            Failed = true;
+            Stopping = Restarting = false;
+        }
 
         public void Load(string spec)
         {

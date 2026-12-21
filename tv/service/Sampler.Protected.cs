@@ -204,7 +204,7 @@ namespace HueSyncProbe
                 }
                 return true;
             }
-            catch (Exception ex) when (!(ex is System.IO.IOException || ex is System.Net.Sockets.SocketException))
+            catch (Exception ex) when (!token.IsCancellationRequested && !(ex is System.IO.IOException || ex is System.Net.Sockets.SocketException))
             {
                 _colourSampler = null;
                 _colourSamplerStatus = "stopped (" + ex.GetType().Name + ")";

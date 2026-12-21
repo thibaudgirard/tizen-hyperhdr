@@ -53,6 +53,10 @@ static class PanelTests
         Check(p.Dirty && Keys(p, "Return") == Command.Restart, "changed settings restart the session");
         p.Stopping = true;
         Check(Edges(p) == 0 && Keys(p, "Return") == Command.None, "no second command while stopping");
+        p.NoReply(5);
+        Check(p.Stopping && !p.Failed, "a slow stop is given time");
+        p.NoReply(21);
+        Check(!p.Busy && p.Failed && Keys(p, "Return") != Command.None, "a stop never blocks the panel for good");
         p = Ready(); p.Running = true; p.State = "Connection refused";
         Check(Title(p) == "HyperHDR is not reachable" && Edges(p) < .5f, "an unknown connection error is explained");
 

@@ -61,13 +61,14 @@ namespace Panel
 
         static string Hint(PanelModel p)
         {
+            if (p.Busy) return "This can take up to 20 seconds if the TV is slow to answer.";
             if (p.Resuming) return "Closing when the lights are back. Press an arrow key to stay here.";
             if (p.Editing)
                 return p.Focus == Row.Address ? "Up and down change the number. Left and right pick another. OK confirms, Back cancels."
                     : "Up and down change the value. OK confirms, Back cancels.";
             switch (p.Focus)
             {
-                case Row.Action: return p.Dirty ? "OK applies the new settings. The lights stop for a moment." : p.Running ? "Back returns to TV and keeps the lights running." : "OK starts the lights. Right opens the settings.";
+                case Row.Action: return p.ForcedStop.Length > 0 ? "The last stop had to be forced (" + p.ForcedStop + "). Please report it if it happens again." : p.Dirty ? "OK applies the new settings. The lights stop for a moment." : p.Running ? "Back returns to TV and keeps the lights running." : "OK starts the lights. Right opens the settings.";
                 case Row.Resume: return "OK switches this on or off. It needs an app signed at the Partner level.";
                 case Row.Priority: return "HyperHDR shows the source with the lowest number.";
                 case Row.Width: return "A larger image gives finer colours and more network traffic.";

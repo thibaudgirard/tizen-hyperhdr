@@ -17,7 +17,7 @@ class UiApp : NUIApplication
     readonly Stopwatch clock = Stopwatch.StartNew();
     PanelRenderer renderer;
     NuiTimer timer;
-    TimeSpan sentAt;
+    TimeSpan sentAt, busyAt;
     int request;
     bool waiting, visible = true;
     readonly Queue<string> queued = new Queue<string>();
@@ -47,12 +47,14 @@ class UiApp : NUIApplication
     {
         if (panel.Resuming && clock.Elapsed > ResumeTimeout) { panel.Resuming = false; Draw(); }
         TimeSpan since = clock.Elapsed - sentAt;
-        if (waiting && since > ReplyTimeout) { waiting = false; panel.Failed = true; panel.Restarting = false; Draw(); }
+        if (waiting && since > ReplyTimeout) { waiting = false; NoReply(); }
         if (waiting || !visible) return true;
         if (queued.Count > 0) Send(queued.Dequeue());
-        else if (since > PollEvery || panel.Busy) Send("status");
+        else if (since > PollEvery || (panel.Busy && since > TimeSpan.FromMilliseconds(400))) Send("status");
         return true;
     }
+
+    void NoReply() { panel.NoReply((clock.Elapsed - busyAt).TotalSeconds); Draw(); }
 
     // One request at a time; commands given meanwhile go out in order.
     void Request(string command) { if (waiting || queued.Count > 0) queued.Enqueue(command); else Send(command); }
@@ -73,8 +75,7 @@ class UiApp : NUIApplication
         {
             Tizen.Log.Warn("OverscanHDR", ex.Message);
             waiting = false;
-            panel.Failed = true;
-            Draw();
+            NoReply();
         }
     }
 
@@ -83,8 +84,8 @@ class UiApp : NUIApplication
     void OnReply(string command, AppControl reply)
     {
         waiting = false;
-        panel.Failed = reply == null;
-        if (reply == null) { panel.Restarting = false; Draw(); return; }
+        if (reply == null) { NoReply(); return; }
+        panel.Failed = false;
         panel.Reached = true;
         string error = Read(reply, "error");
         // Keep a refused command's reason until the next command.
@@ -96,6 +97,7 @@ class UiApp : NUIApplication
             panel.Running = Read(reply, "running") == "true";
             panel.Stopping = Read(reply, "stopping") == "true";
             panel.Active = Read(reply, "active");
+            panel.ForcedStop = Read(reply, "forced_stop");
             if (panel.Running && !panel.Busy) panel.Resume = Read(reply, "resume") == "true";
         }
         else if (error.Length > 0) panel.Restarting = false;
@@ -117,8 +119,8 @@ class UiApp : NUIApplication
             case Command.Exit: Exit(); return;
             case Command.Save: Save(); break;
             case Command.Start: Save(); panel.Error = ""; Request(StartCommand); break;
-            case Command.Stop: panel.Stopping = true; Request("stop"); break;
-            case Command.Restart: Save(); panel.Restarting = true; Request("stop"); break;
+            case Command.Stop: panel.Stopping = true; busyAt = clock.Elapsed; Request("stop"); break;
+            case Command.Restart: Save(); panel.Restarting = true; busyAt = clock.Elapsed; Request("stop"); break;
             case Command.SetResume:
                 Preference.Set(ResumeKey, panel.Resume);
                 if (panel.Running) Request(panel.Resume ? "resume_on" : "resume_off");

@@ -22,7 +22,7 @@ export PATH="$PWD/.toolchain:$PATH" DOTNET_CLI_HOME="$PWD/.cache" NUGET_PACKAGES
 
 The test only opens a socket on 127.0.0.1 with an ephemeral port. The Python peer independently decodes the registration, dimensions, type, duration and pixels. It drops the first connection and checks that a second registration follows. The C# test also covers the NV12 matrix, the four edges, and the rejection of invalid metadata and settings.
 
-The installable result is **dist/Overscan-HyperHDR-0.2.0.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
+The installable result is **dist/Overscan-HyperHDR-0.2.1.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
 
 ## Preview the panel on a computer
 
@@ -49,7 +49,7 @@ The ordinary build is signed with the SDK's test certificates, so it must be sig
 ```sh
 sdb connect TV_IP:26101
 sdb devices
-tizen install -n Overscan-HyperHDR-0.2.0.tpk -- dist
+tizen install -n Overscan-HyperHDR-0.2.1.tpk -- dist
 ```
 
 This command assumes that only one TV is connected. If a certificate error occurs, check the TV profile, DUID, expiry date and author key. Root access is not required. Do not uninstall Overscan to work around a signing problem with this project.

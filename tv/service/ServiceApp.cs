@@ -11,6 +11,9 @@ namespace HueSyncProbe
         Thread worker;
         volatile string state="Stopped";
         private string active = "";
+        private volatile bool stopping;
+        private const int StopLimitMs = 5000;
+        private const string ForcedStop = "forced_stop";
         private bool resumeOnPanelOpen;
         private volatile bool imageAcknowledged;
         // A launcher may start this process. Only the bundled UI can save or
@@ -54,6 +57,7 @@ namespace HueSyncProbe
             stop?.Dispose(); stop=new CancellationTokenSource();
             var token=stop.Token;
             imageAcknowledged = false;
+            stopping = false;
             worker=new Thread(()=>{
                 Action<string> update=message=>{
                     if(state!=message) Tizen.Log.Info("OverscanHDR",message);
@@ -75,6 +79,29 @@ namespace HueSyncProbe
             }){IsBackground=true};
             active=s.Spec; state="Starting"; worker.Start();
         }
+        // A native capture call or a socket can hang, and a thread cannot be aborted.
+        // Never wait for either on the main thread, and end the process if the
+        // worker does not finish: the next request starts a fresh service.
+        private void Stop()
+        {
+            if (worker == null || !worker.IsAlive || stopping) return;
+            stopping = true;
+            var source = stop; var thread = worker;
+            new Thread(() => { try { source.Cancel(); } catch (Exception ex) { Tizen.Log.Warn("OverscanHDR", ex.Message); } }) { IsBackground = true }.Start();
+            new Thread(() =>
+            {
+                if (thread.Join(StopLimitMs))
+                {
+                    try { if (Preference.Contains(ForcedStop)) Preference.Remove(ForcedStop); } catch (Exception) { }
+                    return;
+                }
+                string step = Sampler.Step;
+                Tizen.Log.Error("OverscanHDR", "Stop took too long during: " + step);
+                try { Preference.Set(ForcedStop, step); } catch (Exception) { }
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+            }) { IsBackground = true }.Start();
+        }
+
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
             base.OnAppControlReceived(e);
@@ -93,7 +120,7 @@ namespace HueSyncProbe
                 if (cmd == "stop")
                 {
                     Preference.Set(ResumeSettings, "");
-                    stop?.Cancel();
+                    Stop();
                 }
                 if (cmd == "resume_on" && worker != null && worker.IsAlive) Preference.Set(ResumeSettings, active);
                 if (cmd == "resume_off") Preference.Set(ResumeSettings, "");
@@ -103,12 +130,13 @@ namespace HueSyncProbe
                     if (!imageAcknowledged) reply.ExtraData.Add("resuming", "true");
                     resumeOnPanelOpen = false;
                 }
-                if (imageAcknowledged && stop != null && !stop.IsCancellationRequested)
+                if (imageAcknowledged && !stopping)
                     reply.ExtraData.Add("image_acknowledged", "true");
                 bool running = worker != null && worker.IsAlive;
                 reply.ExtraData.Add("state",state);
                 reply.ExtraData.Add("running", running ? "true" : "false");
-                reply.ExtraData.Add("stopping", running && stop.IsCancellationRequested ? "true" : "false");
+                reply.ExtraData.Add("stopping", running && stopping ? "true" : "false");
+                if (Preference.Contains(ForcedStop)) reply.ExtraData.Add("forced_stop", Preference.Get<string>(ForcedStop));
                 reply.ExtraData.Add("active", running ? active : "");
                 reply.ExtraData.Add("resume", Preference.Contains(ResumeSettings)
                     && !string.IsNullOrEmpty(Preference.Get<string>(ResumeSettings)) ? "true" : "false");
@@ -116,7 +144,7 @@ namespace HueSyncProbe
             catch(Exception ex){ reply.ExtraData.Add("error",ex.Message); }
             if(r.IsReplyRequest) r.ReplyToLaunchRequest(reply,AppControlReplyResult.Succeeded);
         }
-        protected override void OnTerminate(){stop?.Cancel(); base.OnTerminate();}
+        protected override void OnTerminate(){Stop(); base.OnTerminate();}
         static void Main(string[] args)=>new ServiceApp().Run(args);
     }
 }
