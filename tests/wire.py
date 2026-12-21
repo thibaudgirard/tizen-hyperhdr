@@ -58,4 +58,4 @@ with socket.socket() as server:
                 assert n == 64*36*3 and buf[vec+4:vec+4+n] == (bytes(96)+bytes([255])*96)*36
                 if i: ack(s)
         assert proc.wait(timeout=5) == 0
-print("OK — RGB24, orientation, contrôle de capture, protocole, reconnexion et réinscription")
+print("OK — RGB24, orientation, capture checks, protocol, reconnection and re-registration")

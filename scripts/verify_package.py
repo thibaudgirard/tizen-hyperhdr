@@ -24,4 +24,4 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             assert hashlib.new(method,z.read(path)).digest() == base64.b64decode(ref.findtext("{*}DigestValue"))
             signed.add(path)
         assert required | {"tizen-manifest.xml","bin/HyperHdrUi.dll","bin/HyperHdrService.dll"} <= signed
-print("TPK vérifié · applications, API, dépendances et empreintes des fichiers signés")
+print("TPK verified · applications, API, dependencies and signed file digests")

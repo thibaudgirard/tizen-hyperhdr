@@ -34,10 +34,10 @@ namespace Service
         {
             client.NoDelay=true; client.SendTimeout=2000; client.ReceiveTimeout=2000;
             var connecting=client.ConnectAsync(s.Host,s.Port);
-            if (!connecting.Wait(3000,token)) throw new IOException("Délai de connexion dépassé");
+            if (!connecting.Wait(3000,token)) throw new IOException("Connection timed out");
             stream=client.GetStream();
             if (Exchange(HyperHdrProtocol.Frame(HyperHdrProtocol.EncodeRegister("Overscan-HyperHDR",s.Priority))).Registered!=s.Priority)
-                throw new IOException("Priorité refusée");
+                throw new IOException("Priority refused");
         }
         void Read(byte[] data)
         {
@@ -53,7 +53,7 @@ namespace Service
             stream.Write(packet,0,packet.Length);
             Read(prefix);
             int size=HyperHdrProtocol.ReadLength(prefix);
-            if(size<8 || size>65536) throw new IOException("Longueur de réponse invalide");
+            if(size<8 || size>65536) throw new IOException("Invalid reply length");
             var body=new byte[size]; Read(body);
             var reply=HyperHdrProtocol.DecodeReply(body);
             if(!string.IsNullOrEmpty(reply.Error)) throw new IOException(reply.Error);

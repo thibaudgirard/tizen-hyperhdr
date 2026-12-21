@@ -9,7 +9,7 @@ using NuiTimer = Tizen.NUI.Timer;
 
 class UiApp : NUIApplication
 {
-    readonly string[] labels={"Adresse IP · octet 1","Octet 2","Octet 3","Octet 4","Port TCP","Priorité","Largeur RGB24","Images/s maximum","Largeur de capture","Démarrer","Démarrer + reprise à distance","Arrêter","Actualiser"};
+    readonly string[] labels={"IP address · octet 1","Octet 2","Octet 3","Octet 4","TCP port","Priority","RGB24 width","Max images/s","Capture width","Start","Start + remote resume","Stop","Refresh"};
     int[] values={192,168,1,10,19400,150,96,10,640};
     readonly int[] max={255,255,255,255,65535,250,320,30,640};
     readonly int[] min={0,0,0,0,1,50,64,1,320};
@@ -68,7 +68,7 @@ class UiApp : NUIApplication
     {
         resumeRequestPending = false;
         state = reply != null && reply.ExtraData.TryGet("state", out string message)
-            ? message : "Service indisponible";
+            ? message : "Service unavailable";
         if (resumeWait.IsRunning && command == "panel_opened")
         {
             waitingForImage = IsTrue(reply, "resuming");
@@ -85,8 +85,8 @@ class UiApp : NUIApplication
     void Draw()
     {
         string lines=string.Join("\n",labels.Select((l,i)=>(row==i?"›  ":"")+l+(i<9?"     "+values[i]:"")));
-        string hint = waitingForImage ? "Reprise du flux… Appuyez sur une flèche pour garder le panneau ouvert."
-            : "↑ ↓ choisir     ← → modifier     OK appliquer     Retour quitter";
+        string hint = waitingForImage ? "Resuming the stream… Press an arrow key to keep the panel open."
+            : "↑ ↓ select     ← → change     OK apply     Back exit";
         label.Text="Overscan-HyperHDR\n"+string.Join(".",values.Take(4))+"   ·   "+state+"\n\n"+lines+"\n\n"+hint;
     }
     void Send(string cmd)

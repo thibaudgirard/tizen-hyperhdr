@@ -17,13 +17,13 @@ namespace HueSyncProbe
 
         internal static void Stream(Settings s, ImagePacket image, Action<string> send, Action<string,string> log, CancellationToken token)
         {
-            if(IntPtr.Size!=4) throw new PlatformNotSupportedException("ABI Samsung 32 bits requise");
+            if(IntPtr.Size!=4) throw new PlatformNotSupportedException("32-bit Samsung ABI required");
             int w=s.CaptureWidth,h=w*9/16;
             var clock=new Stopwatch();
             Action<int,int,byte[]> edges=(hc,vc,ring)=>{
                 clock.Restart();
                 Images.Edges(ring,hc,vc,image.Bytes,image.Pixels,s.Width,s.Height);
-                send("Couleurs de bord");
+                send("Edge colours");
                 token.WaitHandle.WaitOne(Math.Max(0,(1000+s.Fps-1)/s.Fps-(int)clock.ElapsedMilliseconds));
             };
             var lib=dlopen("/usr/lib/libsec-video-capture.so.0",2);
@@ -36,7 +36,7 @@ namespace HueSyncProbe
                 if(sym==IntPtr.Zero)
                 {
                     RunSamplerOnly(edges,log,token,()=>true);
-                    if(!token.IsCancellationRequested) throw new NotSupportedException("Capture indisponible");
+                    if(!token.IsCancellationRequested) throw new NotSupportedException("Capture unavailable");
                     return;
                 }
                 var capture=(Capture)Marshal.GetDelegateForFunctionPointer(sym,typeof(Capture));
@@ -58,9 +58,9 @@ namespace HueSyncProbe
                             if(token.IsCancellationRequested || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) return false;
                             Marshal.Copy(yp,y,0,y.Length); Marshal.Copy(uvp,uv,0,uv.Length);
                             Images.Nv12(y,uv,w,h,image.Bytes,image.Pixels,s.Width,s.Height);
-                            send("Image complète"); return true;
+                            send("Full image"); return true;
                         });
-                    if((!valid || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) && gate.Attempts%50==1) log("Capture","Image refusée ou métadonnées invalides ("+ret+")");
+                    if((!valid || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) && gate.Attempts%50==1) log("Capture","Image refused or invalid metadata ("+ret+")");
                     if(ret!=CopyProtected){refused=0;_protectedActive=false;}
                     else if(++refused>=RefusalsBeforeSampler)
                         FollowProtectedPicture(edges,log,token,()=>true,16,9,ring);

@@ -6,7 +6,7 @@ using Service;
 
 class Tests
 {
-    static void Check(bool v){if(!v)throw new Exception("Échec du test");}
+    static void Check(bool v){if(!v)throw new Exception("Test failed");}
     static void Main(string[] args)
     {
         var gate=new CaptureResultGate();

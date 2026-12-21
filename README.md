@@ -1,13 +1,32 @@
 # Overscan-HyperHDR
 
-Application Ambilight pour TV Samsung. Le service Tizen envoie des images RGB24 au serveur FlatBuffers de HyperHDR sur le réseau local. Le Raspberry Pi conserve le placement des LED, le lissage, la calibration et le pilotage des WS2812. Aucun pont Hue ni périphérique HDMI supplémentaire requis.
+Ambient lighting for Samsung TVs, driven by [HyperHDR](https://github.com/awawa-dev/HyperHDR). A native Tizen service captures the picture on the TV and streams RGB24 images to HyperHDR's FlatBuffers server over the local network. The Raspberry Pi stays in charge of LED layout, smoothing, calibration and driving the WS2812 strip. No Hue bridge or extra HDMI device is required.
 
-**Version 0.1.3 expérimentale.** Avec un certificat partner (Apps2Samsung), le service démarre seul au boot de la TV et reprend la session enregistrée par **Démarrer + reprise à distance** (confirmé sur le 75Q60R). Une reprise via le lancement du panneau SDB a été confirmée sur le Samsung 75Q60R avec la version 0.1.1. La version 0.1.2 ferme le panneau au premier acquittement de HyperHDR lorsqu’une reprise est en cours. Cette fermeture reste à vérifier sur la TV.
+> **Based on [Overscan](https://github.com/burkben/Overscan) by [burkben](https://github.com/burkben) and contributors.** The capture path, the protected-content fallback and the panel/service design come from that project. This one replaces its Philips Hue output with HyperHDR. If you have Hue lights, use Overscan. See [Credits](#credits).
 
-- [Compiler, signer, installer et tester](docs/GUIDE.md)
-- [Analyse des trois dépôts et architecture](docs/ARCHITECTURE.md)
-- [Licence MIT](LICENSE) et [notice MIT héritée](LICENSE.upstream)
+**Version 0.1.3, experimental.** With a partner-level certificate (Apps2Samsung), the service starts by itself when the TV boots and resumes the session saved with **Start + remote resume** (confirmed on the 75Q60R). Resuming by launching the panel over SDB was confirmed on the Samsung 75Q60R with version 0.1.1. Version 0.1.2 closes the panel on the first HyperHDR acknowledgement while a session is resuming. That automatic close has yet to be verified on the TV.
 
-Pour un premier essai, activer le serveur FlatBuffers sur le Pi, saisir son IPv4 dans le panneau TV et conserver le port 19400, la priorité 150, la capture 640 × 360, la sortie 96 × 54 et le plafond de 10 images/s. Démarrer puis utiliser Retour pour reprendre la lecture. Le service reste commandable en rouvrant le panneau.
+- [Build, sign, install and test](docs/GUIDE.md)
+- [Origins and architecture](docs/ARCHITECTURE.md)
 
-Le mode **Image complète** transporte une réduction de la capture. Le mode **Couleurs de bord** transporte une image synthétique issue des mesures périphériques. Le second mode suffit pour le ruban mais son centre ne représente pas le contenu à l’écran. Le flux TCP circule en clair. Utiliser uniquement un LAN de confiance et limiter l’accès au port du Pi.
+## Quick start
+
+For a first try, enable the FlatBuffers server on the Pi, enter its IPv4 address in the TV panel, and keep port 19400, priority 150, 640 × 360 capture, 96 × 54 output and the 10 images/s cap. Select **Start**, then press Back to return to what you were watching. Reopen the panel at any time to control the service.
+
+**Full image** mode sends a downscaled copy of the capture. **Edge colours** mode sends a synthetic image built from measurements around the edges of the screen. The latter is enough for an LED strip, but its centre does not represent what is on screen.
+
+The TCP stream is not encrypted. Use it only on a trusted LAN and restrict access to the port on the Pi.
+
+## Credits
+
+- **[Overscan](https://github.com/burkben/Overscan)** by burkben and contributors: the project this one is derived from. Its commit history is preserved in this repository.
+- **[tizen-os-ambilight](https://github.com/exzos28/tizen-os-ambilight)** by exzos: the original capture research and code behind Overscan, and the HyperHDR FlatBuffers encoder adapted here.
+- **[Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)**: the signing and installation tool recommended in the guide. It is a separate project and is not bundled.
+- **[HyperHDR](https://github.com/awawa-dev/HyperHDR)** by awawa-dev: the server that receives the images and drives the LEDs.
+- **[FlatBuffers](https://github.com/google/flatbuffers)** by Google: the serialization library shipped in the package.
+
+This is an unofficial project. It is not affiliated with or endorsed by any of the projects above, nor by Samsung. Please report problems with this version here rather than to Overscan.
+
+## License
+
+[MIT](LICENSE), like Overscan. The original tizen-os-ambilight MIT notice is kept in [LICENSE.upstream](LICENSE.upstream). Component licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

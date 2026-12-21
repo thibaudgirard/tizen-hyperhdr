@@ -9,7 +9,7 @@ namespace HueSyncProbe
     {
         CancellationTokenSource stop;
         Thread worker;
-        volatile string state="Arrêté";
+        volatile string state="Stopped";
         private bool resumeOnPanelOpen;
         private volatile bool imageAcknowledged;
         // A launcher may start this process. Only the bundled UI can save or
@@ -19,7 +19,7 @@ namespace HueSyncProbe
         protected override void OnCreate()
         {
             base.OnCreate();
-            Tizen.Log.Info("OverscanHDR", "Service lancé");
+            Tizen.Log.Info("OverscanHDR", "Service started");
             try
             {
                 if (!Preference.Contains(ResumeSettings)) return;
@@ -39,7 +39,7 @@ namespace HueSyncProbe
 
         void Start(Settings s)
         {
-            if(worker!=null && worker.IsAlive) throw new InvalidOperationException("Arrêtez la session en cours");
+            if(worker!=null && worker.IsAlive) throw new InvalidOperationException("Stop the current session first");
             stop?.Dispose(); stop=new CancellationTokenSource();
             var token=stop.Token;
             imageAcknowledged = false;
@@ -56,13 +56,13 @@ namespace HueSyncProbe
                     acknowledged++;
                     if(elapsed.ElapsedMilliseconds>=10000)
                     {
-                        Tizen.Log.Info("OverscanHDR",mode+" · "+(acknowledged/elapsed.Elapsed.TotalSeconds).ToString("F1")+" images/s confirmées");
+                        Tizen.Log.Info("OverscanHDR",mode+" · "+(acknowledged/elapsed.Elapsed.TotalSeconds).ToString("F1")+" images/s confirmed");
                         acknowledged=0; elapsed.Restart();
                     }
                 },(tag,msg)=>update(msg),t),update,token);
-                state="Arrêté";
+                state="Stopped";
             }){IsBackground=true};
-            state="Démarrage"; worker.Start();
+            state="Starting"; worker.Start();
         }
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {

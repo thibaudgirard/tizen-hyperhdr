@@ -16,7 +16,7 @@ namespace Service
                     using(var c=new Connection())
                     using(token.Register(c.Dispose))
                     {
-                        status("Connexion"); c.Open(s,token); status("Connecté, en attente de capture");
+                        status("Connecting"); c.Open(s,token); status("Connected, waiting for capture");
                         produce(image,mode=>{
                             c.Exchange(image.Bytes);
                             status(mode); delay=500;
