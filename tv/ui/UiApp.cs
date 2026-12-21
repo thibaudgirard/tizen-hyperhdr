@@ -100,7 +100,7 @@ class UiApp : NUIApplication
             panel.ForcedStop = Read(reply, "forced_stop");
             if (panel.Running && !panel.Busy) panel.Resume = Read(reply, "resume") == "true";
         }
-        else if (error.Length > 0) panel.Restarting = false;
+        else if (error.Length > 0) panel.Restarting = panel.Stopping = false;
 
         if (command == "panel_opened") panel.Resuming = Read(reply, "resuming") == "true";
         if (panel.Resuming && Read(reply, "image_acknowledged") == "true") { Exit(); return; }

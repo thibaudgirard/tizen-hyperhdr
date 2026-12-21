@@ -79,6 +79,14 @@ namespace HueSyncProbe
             }){IsBackground=true};
             active=s.Spec; state="Starting"; worker.Start();
         }
+        private static string Read(string key) => Preference.Contains(key) ? Preference.Get<string>(key) ?? "" : "";
+
+        private static void SaveResume(string spec)
+        {
+            if (spec != null) Preference.Set(ResumeSettings, spec);
+            else if (Preference.Contains(ResumeSettings)) Preference.Remove(ResumeSettings);
+        }
+
         // A native capture call or a socket can hang, and a thread cannot be aborted.
         // Never wait for either on the main thread, and end the process if the
         // worker does not finish: the next request starts a fresh service.
@@ -115,15 +123,15 @@ namespace HueSyncProbe
                 {
                     var settings = new Settings(spec);
                     Start(settings);
-                    Preference.Set(ResumeSettings, cmd == "start_remote" ? spec : "");
+                    SaveResume(cmd == "start_remote" ? spec : null);
                 }
                 if (cmd == "stop")
                 {
-                    Preference.Set(ResumeSettings, "");
+                    SaveResume(null);
                     Stop();
                 }
-                if (cmd == "resume_on" && worker != null && worker.IsAlive) Preference.Set(ResumeSettings, active);
-                if (cmd == "resume_off") Preference.Set(ResumeSettings, "");
+                if (cmd == "resume_on" && worker != null && worker.IsAlive) SaveResume(active);
+                if (cmd == "resume_off") SaveResume(null);
                 if (cmd == "panel_opened" && resumeOnPanelOpen)
                 {
                     // Already streaming since boot: somebody opened the panel to use it.
@@ -133,15 +141,10 @@ namespace HueSyncProbe
                 if (imageAcknowledged && !stopping)
                     reply.ExtraData.Add("image_acknowledged", "true");
                 bool running = worker != null && worker.IsAlive;
-                reply.ExtraData.Add("state",state);
-                reply.ExtraData.Add("running", running ? "true" : "false");
-                reply.ExtraData.Add("stopping", running && stopping ? "true" : "false");
-                if (Preference.Contains(ForcedStop)) reply.ExtraData.Add("forced_stop", Preference.Get<string>(ForcedStop));
-                reply.ExtraData.Add("active", running ? active : "");
-                reply.ExtraData.Add("resume", Preference.Contains(ResumeSettings)
-                    && !string.IsNullOrEmpty(Preference.Get<string>(ResumeSettings)) ? "true" : "false");
+                StatusReply.Write(reply.ExtraData.Add, state, running, stopping, active,
+                    Read(ResumeSettings).Length > 0, Read(ForcedStop));
             }
-            catch(Exception ex){ reply.ExtraData.Add("error",ex.Message); }
+            catch(Exception ex){ StatusReply.Put(reply.ExtraData.Add, "error", string.IsNullOrEmpty(ex.Message) ? ex.GetType().Name : ex.Message); }
             if(r.IsReplyRequest) r.ReplyToLaunchRequest(reply,AppControlReplyResult.Succeeded);
         }
         protected override void OnTerminate(){Stop(); base.OnTerminate();}

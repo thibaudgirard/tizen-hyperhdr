@@ -13,11 +13,28 @@ static class PanelTests
         p.Load("192.168.1.10 19400 150 96 10 640");
         return p;
     }
+    // Tizen's ExtraData.Add refuses empty values; a stopped service has several.
+    static void Replies()
+    {
+        var sent = new System.Collections.Generic.Dictionary<string, string>();
+        Action<string, string> tizen = (key, value) =>
+        {
+            if (string.IsNullOrEmpty(value)) throw new ArgumentNullException("value");
+            sent.Add(key, value);
+        };
+        HueSyncProbe.StatusReply.Write(tizen, "Stopped", false, true, "", false, "");
+        Check(sent["running"] == "false" && sent["stopping"] == "false" && !sent.ContainsKey("active"), "a stopped service can answer");
+        sent.Clear();
+        HueSyncProbe.StatusReply.Write(tizen, "Full image", true, false, "spec", true, "capture");
+        Check(sent["active"] == "spec" && sent["resume"] == "true" && sent["forced_stop"] == "capture", "a running service answers in full");
+    }
+
     static string Title(PanelModel p) => PanelScene.Create(p).Single(e => e.Id == "title").Text;
     static float Edges(PanelModel p) => PanelScene.Create(p).Single(e => e.Id == "edges").Opacity;
 
     public static void Run()
     {
+        Replies();
         var p = new PanelModel(); p.Load(null);
         Check(p.Focus == Row.Address, "a first run starts on the address");
 
