@@ -10,6 +10,7 @@ class Tests
     static void Main(string[] args)
     {
         SamplerTests.Run();
+        PanelTests.Run();
         var gate=new CaptureResultGate();
         foreach(var v in new[]{(-4,2,2,0),(0,1,2,0),(0,2,2,1)})
             Check(!gate.Process(v.Item1,v.Item2,v.Item3,v.Item4,2,2,0,1,()=>throw new Exception()));

@@ -10,6 +10,7 @@ namespace HueSyncProbe
         CancellationTokenSource stop;
         Thread worker;
         volatile string state="Stopped";
+        private string active = "";
         private bool resumeOnPanelOpen;
         private volatile bool imageAcknowledged;
         // A launcher may start this process. Only the bundled UI can save or
@@ -72,7 +73,7 @@ namespace HueSyncProbe
                 },(tag,msg)=>update(msg),t),update,token);
                 state="Stopped";
             }){IsBackground=true};
-            state="Starting"; worker.Start();
+            active=s.Spec; state="Starting"; worker.Start();
         }
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
@@ -94,16 +95,25 @@ namespace HueSyncProbe
                     Preference.Set(ResumeSettings, "");
                     stop?.Cancel();
                 }
+                if (cmd == "resume_on" && worker != null && worker.IsAlive) Preference.Set(ResumeSettings, active);
+                if (cmd == "resume_off") Preference.Set(ResumeSettings, "");
                 if (cmd == "panel_opened" && resumeOnPanelOpen)
                 {
-                    reply.ExtraData.Add("resuming", "true");
+                    // Already streaming since boot: somebody opened the panel to use it.
+                    if (!imageAcknowledged) reply.ExtraData.Add("resuming", "true");
                     resumeOnPanelOpen = false;
                 }
                 if (imageAcknowledged && stop != null && !stop.IsCancellationRequested)
                     reply.ExtraData.Add("image_acknowledged", "true");
+                bool running = worker != null && worker.IsAlive;
                 reply.ExtraData.Add("state",state);
+                reply.ExtraData.Add("running", running ? "true" : "false");
+                reply.ExtraData.Add("stopping", running && stop.IsCancellationRequested ? "true" : "false");
+                reply.ExtraData.Add("active", running ? active : "");
+                reply.ExtraData.Add("resume", Preference.Contains(ResumeSettings)
+                    && !string.IsNullOrEmpty(Preference.Get<string>(ResumeSettings)) ? "true" : "false");
             }
-            catch(Exception ex){ reply.ExtraData.Add("state",ex.Message); }
+            catch(Exception ex){ reply.ExtraData.Add("error",ex.Message); }
             if(r.IsReplyRequest) r.ReplyToLaunchRequest(reply,AppControlReplyResult.Succeeded);
         }
         protected override void OnTerminate(){stop?.Cancel(); base.OnTerminate();}

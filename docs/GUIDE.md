@@ -22,7 +22,17 @@ export PATH="$PWD/.toolchain:$PATH" DOTNET_CLI_HOME="$PWD/.cache" NUGET_PACKAGES
 
 The test only opens a socket on 127.0.0.1 with an ephemeral port. The Python peer independently decodes the registration, dimensions, type, duration and pixels. It drops the first connection and checks that a second registration follows. The C# test also covers the NV12 matrix, the four edges, and the rejection of invalid metadata and settings.
 
-The installable result is **dist/Overscan-HyperHDR-0.1.4.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
+The installable result is **dist/Overscan-HyperHDR-0.2.0.tpk**, built from the UI project so that both applications are merged. The TPK of the service subproject is incomplete. The script checks the merged manifest, the assemblies, the notices and the digests referenced in the signatures. It does not check whether the TV trusts the certificates.
+
+## Preview the panel on a computer
+
+The panel's layout does not depend on Tizen. This writes one HTML page per state, drawn from the same scene as on the TV:
+
+```sh
+dotnet run --project tools/preview -- tv/ui/res /tmp/panel
+```
+
+The TV's own text rendering can differ slightly. `tools/make_edges.py` generates the image of the lit edges.
 
 ## Sign and install
 
@@ -39,7 +49,7 @@ The ordinary build is signed with the SDK's test certificates, so it must be sig
 ```sh
 sdb connect TV_IP:26101
 sdb devices
-tizen install -n Overscan-HyperHDR-0.1.4.tpk -- dist
+tizen install -n Overscan-HyperHDR-0.2.0.tpk -- dist
 ```
 
 This command assumes that only one TV is connected. If a certificate error occurs, check the TV profile, DUID, expiry date and author key. Root access is not required. Do not uninstall Overscan to work around a signing problem with this project.
@@ -47,9 +57,9 @@ This command assumes that only one TV is connected. If a certificate error occur
 ## First run
 
 - On the Pi, first check the strip with a solid HyperHDR colour. Release that source after the test. Enable the **Flatbuffers Server** on TCP port **19400** and allow connections from the TV's address ([detailed settings](SETUP.md#3-configure-hyperhdr)). Do not expose this port to the Internet.
-- Open **Overscan-HyperHDR**. Up/down selects a field, left/right changes its value, and the number keys let you quickly enter the address octets, port, priority and frame rate. Select **Start**, then press **Back**. Reopen the panel and select **Refresh** to see the latest state. To change a session, select **Stop**, edit the settings, then select **Start**. A session opened with **Start** does not resume when the TV is powered on. For that, see [Starting the service at boot](#starting-the-service-at-boot-013).
+- Open **Overscan-HyperHDR** and set it up as described in [Start from the TV](SETUP.md#4-start-from-the-tv). The panel follows the service's state by itself. A session resumes when the TV is powered on only if **Resume when the TV turns on** is on. See [Starting the service at boot](#starting-the-service-at-boot-013).
 - In HyperHDR, check the **Overscan-HyperHDR** origin and its priority. Another input with a lower priority number can take over. Use the input preview to tell capture problems from wiring, RGB/GRB order or LED layout problems.
-- A **Full image** or **Edge colours** message follows an acknowledged image. To follow transitions without reopening the panel, use `sdb dlog | grep OverscanHDR` if the firmware gives access to the logs. The preview should show the media source during playback. The panel itself can alter the observed image.
+- Once an image is acknowledged, the panel says whether it uses the full image or the colours along the edges. To follow transitions without reopening the panel, use `sdb dlog | grep OverscanHDR` if the firmware gives access to the logs. The preview should show the media source during playback. The panel itself can alter the observed image.
 
 ## Test matrix on the 75Q60R, firmware 1510.0
 
@@ -72,6 +82,8 @@ For each row, note the capture mode, resolution, confirmed images/s, edge orient
 
 ## Check resuming by remote launch
 
+Versions before 0.2.0 have a separate **Start + remote resume** button. From 0.2.0, set **Resume when the TV turns on** to **On** and select **Start** instead.
+
 1. Install version 0.1.2 with the same signing identity. In the panel, select **Start + remote resume**. If a session is already running, stop it first. Wait for the first images in HyperHDR and leave the panel.
 2. Restart the TV and leave the panel closed. Once the TV is back on the network, launch the panel over SDB from the machine authorized by the TV's developer mode. The example uses a copy of SDB 4.2.36 extracted to `.toolchain/sdb/data/tools/sdb`. Adjust the path to your installation and replace `TV_IP` with the TV's address.
 
@@ -82,7 +94,7 @@ TV="TV_IP"
 "$SDB" -s "$TV:26101" shell 0 was_execute org.overscan.hyperhdr.ui
 ```
 
-The 75Q60R accepted the panel launch and resumed the stream with version 0.1.1. Launching the service directly returned `launch failed[400]` with `was_execute` and `closed` with `app_launcher`. With version 0.1.2, check that the panel closes after the first confirmed image and that the source stays visible in HyperHDR. Pressing a navigation key keeps the panel open. After ten seconds without confirmation, the panel stays open and shows the latest available state. The panel can also close automatically if you open it manually and that triggers this first resume.
+The 75Q60R accepted the panel launch and resumed the stream with version 0.1.1. Launching the service directly returned `launch failed[400]` with `was_execute` and `closed` with `app_launcher`. With version 0.1.2, check that the panel closes after the first confirmed image and that the source stays visible in HyperHDR. Pressing a navigation key keeps the panel open. After ten seconds without confirmation, the panel stays open and shows the latest available state. The panel can also close automatically if you open it manually and that triggers this first resume. From version 0.2.0, it stays open if the service was already streaming.
 
 Once this is validated, a permanent host authorized by developer mode can run these commands when Home Assistant detects that the TV is turning on and SDB is available. Version 0.1.2 still waits for this external trigger after a restart. In the panel, **Stop** clears the permission to resume and **Start** opens a manual session.
 

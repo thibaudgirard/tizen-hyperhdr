@@ -92,22 +92,24 @@ About **HDR to SDR tone mapping**: the app does not send HDR metadata. Only try 
 
 ## 4. Start from the TV
 
-1. Open **Overscan-HyperHDR** on the TV. Up/down selects a field, left/right changes it. The number keys also work, except for the two widths.
-2. Enter the four parts of the HyperHDR machine's address. Keep the other defaults for a first try:
+1. Open **Overscan-HyperHDR** on the TV. The arrow keys move, **OK** changes a setting or presses a button, and **Back** cancels a change or leaves the panel.
+2. Select **HyperHDR address** and press OK. Up/down or the number keys change each number, and OK moves to the next. Keep the other defaults for a first try:
 
-   | Field | Default |
+   | Setting | Default |
    |---|---|
-   | TCP port | 19400 |
+   | Port | 19400 |
    | Priority | 150 |
-   | RGB24 width | 96 |
-   | Max images/s | 10 |
-   | Capture width | 640 |
+   | Image sent | 96 × 54 |
+   | Max images per second | 10 |
+   | Capture size | 640 × 360 |
 
-3. Select **Start + remote resume** and press OK. This saves the session, so that it resumes when the TV boots. Plain **Start** opens a session that does not resume.
+3. Set **Resume when the TV turns on** to **On**, then select **Start**. While the lights are following the TV, the edges of the panel are amber above, blue on the right, green below and pink on the left. Your strip should show the same colours on the same sides. If it does not, correct the LED layout or colour order in HyperHDR.
 4. Press Back and play a video.
 5. In HyperHDR, open **Remote Control → Source Selection**. **Overscan-HyperHDR** should be listed and active, with **Auto Selection** on.
 
-Version 0.1.3 has a French panel: **Démarrer** is Start, **Démarrer + reprise à distance** is Start + remote resume, **Arrêter** is Stop and **Actualiser** is Refresh.
+If you change a setting while the lights are running, select **Restart with new settings** to apply it.
+
+Version 0.1.3 has a different panel, in French, where the arrow keys change values directly: **Démarrer** is Start, **Démarrer + reprise à distance** starts and also resumes when the TV turns on, **Arrêter** is Stop and **Actualiser** is Refresh.
 
 ## 5. Check the automatic start
 
@@ -126,9 +128,9 @@ If it only comes back after you open the panel, the TV is ignoring the start at 
 | Certificate rejected, `[118, -12]` | TV connected to the Internet, with the right date and time. Then create a new certificate |
 | Operation not allowed, `[118, -4]` | **Level** set to **Partner**. The TV may also have an older Tizen version than the app requires (Tizen 5.0) |
 | Different or mismatched author certificate | Restore the certificate used the first time. Otherwise, remove the app from the TV and install it again, which erases its settings |
-| Panel shows "Connection timed out" or a connection error | HyperHDR's address, port 19400, Flatbuffers Server enabled, firewall |
-| Panel shows "Priority refused" | Choose a priority between 50 and 250 |
-| Panel shows "Capture unavailable" | This TV's firmware does not offer the capture functions the app needs |
+| Panel shows "HyperHDR is not reachable" | HyperHDR's address, port 19400, Flatbuffers Server enabled, firewall |
+| Panel shows "HyperHDR refused priority" | Choose a priority between 50 and 250 |
+| Panel shows "This TV does not share its picture" | This TV's firmware does not offer the capture functions the app needs |
 | Source listed in HyperHDR but LEDs show something else | Another source has a lower priority number, or **Auto Selection** is off |
 | Only edge colours, not a full image | Normal when the TV refuses full capture, for example with some protected content |
 | Wrong colours or positions | Test with a solid colour in HyperHDR, then check **LED Hardware** |

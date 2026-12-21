@@ -1,151 +1,140 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
+using Panel;
 using Service;
 using Tizen.Applications;
 using Tizen.NUI;
-using Tizen.NUI.BaseComponents;
 using NuiTimer = Tizen.NUI.Timer;
 
 class UiApp : NUIApplication
 {
-    readonly string[] labels={"IP address · octet 1","Octet 2","Octet 3","Octet 4","TCP port","Priority","RGB24 width","Max images/s","Capture width","Start","Start + remote resume","Stop","Refresh"};
-    int[] values={192,168,1,10,19400,150,96,10,640};
-    readonly int[] max={255,255,255,255,65535,250,320,30,640};
-    readonly int[] min={0,0,0,0,1,50,64,1,320};
-    int row; string digits="", state=""; TextLabel label;
-    private NuiTimer resumeTimer;
-    private readonly Stopwatch resumeWait = new Stopwatch();
-    private bool waitingForImage;
-    private bool resumeRequestPending;
-    string Spec()=>string.Join(".",values.Take(4))+" "+string.Join(" ",values.Skip(4));
+    const string SettingsKey = "settings", ResumeKey = "resume";
+    static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(1), ReplyTimeout = TimeSpan.FromSeconds(5),
+        ResumeTimeout = TimeSpan.FromSeconds(10);
+
+    readonly PanelModel panel = new PanelModel();
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    PanelRenderer renderer;
+    NuiTimer timer;
+    TimeSpan sentAt;
+    int request;
+    bool waiting, visible = true;
+    readonly Queue<string> queued = new Queue<string>();
+
     protected override void OnCreate()
     {
         base.OnCreate();
-        if(Preference.Contains("settings"))
-        {
-            string saved=Preference.Get<string>("settings");
-            try{new Settings(saved); values=saved.Replace("."," ").Split((char)32).Select(int.Parse).ToArray();}catch(FormatException){}
-        }
-        var win=Window.Instance; var size=win.WindowSize;
-        label=new TextLabel("") {Size2D=size,MultiLine=true,PixelSize=size.Height/24f,TextColor=Color.White,
-            HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-        win.Add(label); win.KeyEvent+=KeyEvent; Draw();
-        resumeTimer = new NuiTimer(500);
-        resumeTimer.Tick += CheckResume;
-        resumeWait.Start();
-        resumeTimer.Start();
-        Send("panel_opened");
-    }
-
-    private bool CheckResume(object sender, NuiTimer.TickEventArgs e)
-    {
-        if (resumeWait.Elapsed >= TimeSpan.FromSeconds(10))
-        {
-            CancelAutoClose();
-            Draw();
-            return false;
-        }
-        if (waitingForImage && !resumeRequestPending)
-        {
-            resumeRequestPending = true;
-            Send("resume_status");
-        }
-        return resumeWait.IsRunning;
-    }
-
-    private void CancelAutoClose()
-    {
-        resumeWait.Stop();
-        resumeTimer?.Stop();
-        waitingForImage = false;
-    }
-
-    private static bool IsTrue(AppControl reply, string key) =>
-        reply != null && reply.ExtraData.TryGet(key, out string value) && value == "true";
-
-    private void OnReply(string command, AppControl reply)
-    {
-        resumeRequestPending = false;
-        state = reply != null && reply.ExtraData.TryGet("state", out string message)
-            ? message : "Service unavailable";
-        if (resumeWait.IsRunning && command == "panel_opened")
-        {
-            waitingForImage = IsTrue(reply, "resuming");
-            if (!waitingForImage) CancelAutoClose();
-        }
-        if (waitingForImage && IsTrue(reply, "image_acknowledged"))
-        {
-            CancelAutoClose();
-            Exit();
-            return;
-        }
+        string saved = Preference.Contains(SettingsKey) ? Preference.Get<string>(SettingsKey) : null;
+        try { if (saved != null) new Settings(saved); } catch (FormatException) { saved = null; }
+        panel.Load(saved);
+        panel.Resume = Preference.Contains(ResumeKey) && Preference.Get<bool>(ResumeKey);
+        renderer = new PanelRenderer(Window.Instance);
+        Window.Instance.KeyEvent += OnKey;
         Draw();
+        Send("panel_opened");
+        timer = new NuiTimer(250);
+        timer.Tick += OnTick;
+        timer.Start();
     }
-    void Draw()
+
+    protected override void OnPause() { visible = false; base.OnPause(); }
+    protected override void OnResume() { visible = true; base.OnResume(); }
+
+    void Draw() => renderer.Render(PanelScene.Create(panel));
+
+    bool OnTick(object sender, NuiTimer.TickEventArgs e)
     {
-        string lines=string.Join("\n",labels.Select((l,i)=>(row==i?"›  ":"")+l+(i<9?"     "+values[i]:"")));
-        string hint = waitingForImage ? "Resuming the stream… Press an arrow key to keep the panel open."
-            : "↑ ↓ select     ← → change     OK apply     Back exit";
-        label.Text="Overscan-HyperHDR\n"+string.Join(".",values.Take(4))+"   ·   "+state+"\n\n"+lines+"\n\n"+hint;
+        if (panel.Resuming && clock.Elapsed > ResumeTimeout) { panel.Resuming = false; Draw(); }
+        TimeSpan since = clock.Elapsed - sentAt;
+        if (waiting && since > ReplyTimeout) { waiting = false; panel.Failed = true; panel.Restarting = false; Draw(); }
+        if (waiting || !visible) return true;
+        if (queued.Count > 0) Send(queued.Dequeue());
+        else if (since > PollEvery || panel.Busy) Send("status");
+        return true;
     }
-    void Send(string cmd)
+
+    // One request at a time; commands given meanwhile go out in order.
+    void Request(string command) { if (waiting || queued.Count > 0) queued.Enqueue(command); else Send(command); }
+
+    void Send(string command)
     {
+        int id = ++request;
+        waiting = true;
+        sentAt = clock.Elapsed;
         try
         {
-            var r=new AppControl{ApplicationId="org.overscan.hyperhdr.service",Operation=AppControlOperations.Default};
-            r.ExtraData.Add("command",cmd);
-            if(cmd=="start" || cmd=="start_remote"){new Settings(Spec()); Preference.Set("settings",Spec()); r.ExtraData.Add("settings",Spec());}
-            AppControl.SendLaunchRequest(r, (a, reply, result) => OnReply(cmd, reply));
+            var message = new AppControl { ApplicationId = "org.overscan.hyperhdr.service", Operation = AppControlOperations.Default };
+            message.ExtraData.Add("command", command);
+            if (command == "start" || command == "start_remote") message.ExtraData.Add("settings", panel.Spec);
+            AppControl.SendLaunchRequest(message, (launch, reply, result) => { if (id == request) OnReply(command, reply); });
         }
-        catch(Exception ex){CancelAutoClose();state=ex.Message;Draw();}
+        catch (Exception ex)
+        {
+            Tizen.Log.Warn("OverscanHDR", ex.Message);
+            waiting = false;
+            panel.Failed = true;
+            Draw();
+        }
     }
-    void KeyEvent(object sender,Window.KeyEventArgs e)
+
+    static string Read(AppControl reply, string key) => reply.ExtraData.TryGet(key, out string value) ? value : "";
+
+    void OnReply(string command, AppControl reply)
     {
-        if(e.Key.State!=Key.StateType.Down)return;
-        CancelAutoClose();
-        string key=e.Key.KeyPressedName;
-        if(key=="XF86Back"||key=="Escape"||key=="Back"||key=="BackSpace"){Exit();return;}
-        if(key.StartsWith("KP_"))key=key.Substring(3);
-        if(key.Length==1 && char.IsDigit(key[0]) && row<9 && row!=6 && row!=8)
+        waiting = false;
+        panel.Failed = reply == null;
+        if (reply == null) { panel.Restarting = false; Draw(); return; }
+        panel.Reached = true;
+        string error = Read(reply, "error");
+        // Keep a refused command's reason until the next command.
+        if (error.Length > 0 || command != "status") panel.Error = error;
+        // With a command still to send, this reply already describes the past.
+        if (error.Length == 0 && queued.Count == 0)
         {
-            digits+=key; if(!int.TryParse(digits,out int n)||n>max[row]){digits=key;n=int.Parse(key);}
-            if(n>=min[row]) values[row]=n;
+            panel.State = Read(reply, "state");
+            panel.Running = Read(reply, "running") == "true";
+            panel.Stopping = Read(reply, "stopping") == "true";
+            panel.Active = Read(reply, "active");
+            if (panel.Running && !panel.Busy) panel.Resume = Read(reply, "resume") == "true";
         }
-        else
+        else if (error.Length > 0) panel.Restarting = false;
+
+        if (command == "panel_opened") panel.Resuming = Read(reply, "resuming") == "true";
+        if (panel.Resuming && Read(reply, "image_acknowledged") == "true") { Exit(); return; }
+        if (panel.Restarting && !panel.Running) { panel.Restarting = false; Request(StartCommand); }
+        Draw();
+    }
+
+    string StartCommand => panel.Resume ? "start_remote" : "start";
+
+    void OnKey(object sender, Window.KeyEventArgs e)
+    {
+        if (e.Key.State != Key.StateType.Down) return;
+        panel.Resuming = false;
+        switch (panel.Press(e.Key.KeyPressedName))
         {
-            digits="";
-            if(key=="Down")row=(row+1)%labels.Length;
-            if(key=="Up")row=(row+labels.Length-1)%labels.Length;
-            if((key=="Left"||key=="Right")&&row<9)
-            {
-                int d=key=="Left"?-1:1;
-                if(row==6 || row==8)
-                {
-                    int[] opts=row==6?new[]{64,96,160,320}:new[]{320,640};
-                    values[row]=opts[(Array.IndexOf(opts,values[row])+d+opts.Length)%opts.Length];
-                }
-                else values[row]=Math.Min(max[row],Math.Max(min[row],values[row]+d));
-            }
-            if(key=="Return"||key=="Enter"||key=="Select")
-            {
-                switch (row)
-                {
-                    case 9: Send("start"); break;
-                    case 10: Send("start_remote"); break;
-                    case 11: Send("stop"); break;
-                    case 12: Send("status"); break;
-                    default: row++; break;
-                }
-            }
+            case Command.Exit: Exit(); return;
+            case Command.Save: Save(); break;
+            case Command.Start: Save(); panel.Error = ""; Request(StartCommand); break;
+            case Command.Stop: panel.Stopping = true; Request("stop"); break;
+            case Command.Restart: Save(); panel.Restarting = true; Request("stop"); break;
+            case Command.SetResume:
+                Preference.Set(ResumeKey, panel.Resume);
+                if (panel.Running) Request(panel.Resume ? "resume_on" : "resume_off");
+                break;
         }
         Draw();
     }
+
+    void Save() => Preference.Set(SettingsKey, panel.Spec);
+
     protected override void OnTerminate()
     {
-        CancelAutoClose();
-        resumeTimer?.Dispose();
+        timer?.Stop();
+        timer?.Dispose();
         base.OnTerminate();
     }
-    static void Main(string[] args)=>new UiApp().Run(args);
+
+    static void Main(string[] args) => new UiApp().Run(args);
 }
