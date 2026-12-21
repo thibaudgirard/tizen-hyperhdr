@@ -8,12 +8,13 @@ Ambient lighting for Samsung TVs, driven by [HyperHDR](https://github.com/awawa-
 
 With version 0.1.3 and a partner-level certificate (Apps2Samsung), the service starts by itself when the TV boots and resumes the session saved with **Start + remote resume** (confirmed on the 75Q60R). Resuming by launching the panel over SDB was confirmed on the Samsung 75Q60R with version 0.1.1. Version 0.1.2 closes the panel on the first HyperHDR acknowledgement while a session is resuming. That automatic close has yet to be verified on the TV.
 
-- [Build, sign, install and test](docs/GUIDE.md)
+- **[Install on the TV, step by step](docs/SETUP.md)**: Developer Mode, Partner signing with Apps2Samsung, HyperHDR settings
+- [Build, test and technical guide](docs/GUIDE.md)
 - [Origins and architecture](docs/ARCHITECTURE.md)
 
 ## Quick start
 
-For a first try, enable the FlatBuffers server on the Pi, enter its IPv4 address in the TV panel, and keep port 19400, priority 150, 640 × 360 capture, 96 × 54 output and the 10 images/s cap. Select **Start**, then press Back to return to what you were watching. Reopen the panel at any time to control the service.
+The TPK must be signed for your TV before installation: follow the [installation guide](docs/SETUP.md). Then, for a first try, enable the Flatbuffers Server on the Pi, enter its IPv4 address in the TV panel, and keep port 19400, priority 150, 640 × 360 capture, 96 × 54 output and the 10 images/s cap. Select **Start**, then press Back to return to what you were watching. Reopen the panel at any time to control the service.
 
 **Full image** mode sends a downscaled copy of the capture. **Edge colours** mode sends a synthetic image built from measurements around the edges of the screen. The latter is enough for an LED strip, but its centre does not represent what is on screen.
 

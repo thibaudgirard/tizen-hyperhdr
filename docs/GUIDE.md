@@ -26,11 +26,15 @@ The installable result is **dist/Overscan-HyperHDR-0.1.4.tpk**, built from the U
 
 ## Sign and install
 
+The ordinary build is signed with the SDK's test certificates, so it must be signed again for your TV.
+
 1. Stop Overscan's sync to free the capture. The two packages have different IDs and can both stay installed.
-2. On the TV, open **Apps**, enter **12345**, enable developer mode, enter the local IP address of the **Mac you install from**, then restart as instructed on screen. The Pi is the video destination and plays a different role.
-3. The ordinary build is signed with the SDK's test certificates. The method documented by [Overscan](https://github.com/burkben/Overscan/blob/main/docs/INSTALL.md) is to give **a copy** of the TPK to [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung/releases), select the TV and the local package, then follow the signing and installation steps. The checksum provided applies to the TPK before any re-signing.
-4. If you already have a valid Samsung TV profile, you can use the author certificate and the distributor certificate that authorizes this TV's DUID. With Tizen Studio and its Samsung Certificate extension, keep these certificates outside the repository. The project's SDK recognizes the MSBuild variables `AuthorPath`, `AuthorPass`, `DistributorPath` and `DistributorPass`. Export them locally from your secret manager, then run `./scripts/build.sh` again. You still need to verify the result on the TV. Keep the same author key for updates.
-5. To install that signed package with the Tizen CLI and SDB, connect the Mac and the TV to the same LAN, then use the target name reported by the tools. If Samsung's device manager offers **Permit to install applications**, apply it for this TV.
+2. Follow [Install on the TV, step by step](SETUP.md) to turn on Developer Mode, then sign at the Partner level and install with Apps2Samsung. This is the recommended method.
+
+### Alternative: Tizen Studio and SDB
+
+1. If you already have a valid Samsung TV profile, you can use the author certificate and the distributor certificate that authorizes this TV's DUID. With Tizen Studio and its Samsung Certificate extension, keep these certificates outside the repository. The project's SDK recognizes the MSBuild variables `AuthorPath`, `AuthorPass`, `DistributorPath` and `DistributorPass`. Export them locally from your secret manager, then run `./scripts/build.sh` again. You still need to verify the result on the TV. Keep the same author key for updates.
+2. To install that signed package with the Tizen CLI and SDB, connect the Mac and the TV to the same LAN, then use the target name reported by the tools. If Samsung's device manager offers **Permit to install applications**, apply it for this TV.
 
 ```sh
 sdb connect TV_IP:26101
@@ -42,7 +46,7 @@ This command assumes that only one TV is connected. If a certificate error occur
 
 ## First run
 
-- On the Pi, first check the strip with a solid HyperHDR colour. Release that source after the test. Enable the **FlatBuffers** server on TCP port **19400** and allow connections from the TV's address. Do not expose this port to the Internet.
+- On the Pi, first check the strip with a solid HyperHDR colour. Release that source after the test. Enable the **Flatbuffers Server** on TCP port **19400** and allow connections from the TV's address ([detailed settings](SETUP.md#3-configure-hyperhdr)). Do not expose this port to the Internet.
 - Open **Overscan-HyperHDR**. Up/down selects a field, left/right changes its value, and the number keys let you quickly enter the address octets, port, priority and frame rate. Select **Start**, then press **Back**. Reopen the panel and select **Refresh** to see the latest state. To change a session, select **Stop**, edit the settings, then select **Start**. A session opened with **Start** does not resume when the TV is powered on. For that, see [Starting the service at boot](#starting-the-service-at-boot-013).
 - In HyperHDR, check the **Overscan-HyperHDR** origin and its priority. Another input with a lower priority number can take over. Use the input preview to tell capture problems from wiring, RGB/GRB order or LED layout problems.
 - A **Full image** or **Edge colours** message follows an acknowledged image. To follow transitions without reopening the panel, use `sdb dlog | grep OverscanHDR` if the firmware gives access to the logs. The preview should show the media source during playback. The panel itself can alter the observed image.
