@@ -43,6 +43,8 @@ The TCP stream is not encrypted. Use it only on a trusted LAN and restrict acces
 - **[Instrument Sans](https://github.com/Instrument/instrument-sans)**: the typeface of the TV panel.
 - **[FlatBuffers](https://github.com/google/flatbuffers)** by Google: the serialization library shipped in the package.
 
+This app was developed with the help of [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant, and tested by the author on a Samsung 75Q60R.
+
 This is an unofficial project. It is not affiliated with or endorsed by any of the projects above, nor by Samsung. Please report problems with this version here rather than to Overscan.
 
 ## License
