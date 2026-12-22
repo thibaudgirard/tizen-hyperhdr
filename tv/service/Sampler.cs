@@ -10,9 +10,10 @@ namespace HueSyncProbe
     {
         [DllImport("libdl.so.2")] static extern IntPtr dlopen(string name,int flags);
         [DllImport("libdl.so.2")] static extern IntPtr dlsym(IntPtr lib,string symbol);
-        [DllImport("libdl.so.2")] static extern int dlclose(IntPtr lib);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Capture(int w,int h,IntPtr info);
         static bool _running => true; // cancellation is per session
+        /// What the session is doing, to name the culprit when a stop hangs.
+        internal static volatile string Step = "idle";
         static int Clamp(int x,int a,int b) => Math.Max(a,Math.Min(x,b));
 
         internal static void Stream(Settings s, ImagePacket image, Action<string> send, Action<string,string> log, CancellationToken token)
@@ -23,7 +24,7 @@ namespace HueSyncProbe
             Action<int,int,byte[]> edges=(hc,vc,ring)=>{
                 clock.Restart();
                 Images.Edges(ring,hc,vc,image.Bytes,image.Pixels,s.Width,s.Height);
-                send("Edge colours");
+                Step="sending"; send("Edge colours"); Step="edge colours";
                 token.WaitHandle.WaitOne(Math.Max(0,(1000+s.Fps-1)/s.Fps-(int)clock.ElapsedMilliseconds));
             };
             var lib=dlopen("/usr/lib/libsec-video-capture.so.0",2);
@@ -52,30 +53,37 @@ namespace HueSyncProbe
                     clock.Restart();
                     Marshal.Copy(words,0,info,words.Length);
                     long t=Stopwatch.GetTimestamp();
+                    Step="capture";
                     int ret=capture(w,h,info);
+                    Step="processing";
                     bool valid=gate.Process(ret,Marshal.ReadInt32(info,8),Marshal.ReadInt32(info,12),Marshal.ReadInt32(info,24),
                         w,h,t,Stopwatch.GetTimestamp(),()=>{
                             if(token.IsCancellationRequested || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) return false;
                             Marshal.Copy(yp,y,0,y.Length); Marshal.Copy(uvp,uv,0,uv.Length);
                             Images.Nv12(y,uv,w,h,image.Bytes,image.Pixels,s.Width,s.Height);
-                            send("Full image"); return true;
+                            Step="sending"; send("Full image"); return true;
                         });
                     if((!valid || Marshal.ReadInt32(info,0)!=y.Length || Marshal.ReadInt32(info,4)!=uv.Length) && gate.Attempts%50==1) log("Capture","Image refused or invalid metadata ("+ret+")");
                     if(ret!=CopyProtected){refused=0;_protectedActive=false;}
                     else if(++refused>=RefusalsBeforeSampler)
                     {
+                        Step="edge colours";
                         // Edge frames are already paced; go straight back to one full-frame attempt.
                         if(FollowProtectedPicture(edges,log,token,()=>true,16,9,ring)) continue;
                     }
+                    Step="waiting";
                     token.WaitHandle.WaitOne(gate.DelayMs((1000+s.Fps-1)/s.Fps,(int)clock.ElapsedMilliseconds));
                 }
             }
             finally
             {
+                Step="closing capture";
                 if(info!=IntPtr.Zero) Marshal.FreeHGlobal(info);
                 if(uvp!=IntPtr.Zero) Marshal.FreeHGlobal(uvp);
                 if(yp!=IntPtr.Zero) Marshal.FreeHGlobal(yp);
-                if(lib!=IntPtr.Zero) dlclose(lib);
+                // Leave the firmware library loaded, as Overscan does: unloading it
+                // on every stop is not known to be safe.
+                Step="closing connection";
             }
         }
     }

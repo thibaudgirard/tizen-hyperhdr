@@ -10,6 +10,10 @@ namespace HueSyncProbe
         CancellationTokenSource stop;
         Thread worker;
         volatile string state="Stopped";
+        private string active = "";
+        private volatile bool stopping;
+        private const int StopLimitMs = 5000;
+        private const string ForcedStop = "forced_stop";
         private bool resumeOnPanelOpen;
         private volatile bool imageAcknowledged;
         // A launcher may start this process. Only the bundled UI can save or
@@ -53,6 +57,7 @@ namespace HueSyncProbe
             stop?.Dispose(); stop=new CancellationTokenSource();
             var token=stop.Token;
             imageAcknowledged = false;
+            stopping = false;
             worker=new Thread(()=>{
                 Action<string> update=message=>{
                     if(state!=message) Tizen.Log.Info("OverscanHDR",message);
@@ -72,8 +77,39 @@ namespace HueSyncProbe
                 },(tag,msg)=>update(msg),t),update,token);
                 state="Stopped";
             }){IsBackground=true};
-            state="Starting"; worker.Start();
+            active=s.Spec; state="Starting"; worker.Start();
         }
+        private static string Read(string key) => Preference.Contains(key) ? Preference.Get<string>(key) ?? "" : "";
+
+        private static void SaveResume(string spec)
+        {
+            if (spec != null) Preference.Set(ResumeSettings, spec);
+            else if (Preference.Contains(ResumeSettings)) Preference.Remove(ResumeSettings);
+        }
+
+        // A native capture call or a socket can hang, and a thread cannot be aborted.
+        // Never wait for either on the main thread, and end the process if the
+        // worker does not finish: the next request starts a fresh service.
+        private void Stop()
+        {
+            if (worker == null || !worker.IsAlive || stopping) return;
+            stopping = true;
+            var source = stop; var thread = worker;
+            new Thread(() => { try { source.Cancel(); } catch (Exception ex) { Tizen.Log.Warn("OverscanHDR", ex.Message); } }) { IsBackground = true }.Start();
+            new Thread(() =>
+            {
+                if (thread.Join(StopLimitMs))
+                {
+                    try { if (Preference.Contains(ForcedStop)) Preference.Remove(ForcedStop); } catch (Exception) { }
+                    return;
+                }
+                string step = Sampler.Step;
+                Tizen.Log.Error("OverscanHDR", "Stop took too long during: " + step);
+                try { Preference.Set(ForcedStop, step); } catch (Exception) { }
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+            }) { IsBackground = true }.Start();
+        }
+
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
             base.OnAppControlReceived(e);
@@ -87,26 +123,31 @@ namespace HueSyncProbe
                 {
                     var settings = new Settings(spec);
                     Start(settings);
-                    Preference.Set(ResumeSettings, cmd == "start_remote" ? spec : "");
+                    SaveResume(cmd == "start_remote" ? spec : null);
                 }
                 if (cmd == "stop")
                 {
-                    Preference.Set(ResumeSettings, "");
-                    stop?.Cancel();
+                    SaveResume(null);
+                    Stop();
                 }
+                if (cmd == "resume_on" && worker != null && worker.IsAlive) SaveResume(active);
+                if (cmd == "resume_off") SaveResume(null);
                 if (cmd == "panel_opened" && resumeOnPanelOpen)
                 {
-                    reply.ExtraData.Add("resuming", "true");
+                    // Already streaming since boot: somebody opened the panel to use it.
+                    if (!imageAcknowledged) reply.ExtraData.Add("resuming", "true");
                     resumeOnPanelOpen = false;
                 }
-                if (imageAcknowledged && stop != null && !stop.IsCancellationRequested)
+                if (imageAcknowledged && !stopping)
                     reply.ExtraData.Add("image_acknowledged", "true");
-                reply.ExtraData.Add("state",state);
+                bool running = worker != null && worker.IsAlive;
+                StatusReply.Write(reply.ExtraData.Add, state, running, stopping, active,
+                    Read(ResumeSettings).Length > 0, Read(ForcedStop));
             }
-            catch(Exception ex){ reply.ExtraData.Add("state",ex.Message); }
+            catch(Exception ex){ StatusReply.Put(reply.ExtraData.Add, "error", string.IsNullOrEmpty(ex.Message) ? ex.GetType().Name : ex.Message); }
             if(r.IsReplyRequest) r.ReplyToLaunchRequest(reply,AppControlReplyResult.Succeeded);
         }
-        protected override void OnTerminate(){stop?.Cancel(); base.OnTerminate();}
+        protected override void OnTerminate(){Stop(); base.OnTerminate();}
         static void Main(string[] args)=>new ServiceApp().Run(args);
     }
 }

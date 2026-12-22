@@ -9,10 +9,12 @@ namespace Service
     public sealed class Settings
     {
         public const string Default = "192.168.1.10 19400 150 96 10 640";
+        public readonly string Spec;
         public readonly IPAddress Host;
         public readonly int Port, Priority, Width, Height, Fps, CaptureWidth;
         public Settings(string spec)
         {
+            Spec = spec;
             var a = spec.Split(new[]{(char)32}, StringSplitOptions.RemoveEmptyEntries);
             if (a.Length != 6 || a[0].Split((char)46).Length != 4 ||
                 !IPAddress.TryParse(a[0], out Host) || Host.AddressFamily != AddressFamily.InterNetwork ||
