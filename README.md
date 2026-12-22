@@ -1,6 +1,8 @@
-# Overscan-HyperHDR
+# tizen-hyperhdr
 
 Ambient lighting for Samsung TVs, driven by [HyperHDR](https://github.com/awawa-dev/HyperHDR). A native Tizen service captures the picture on the TV and streams RGB24 images to HyperHDR's FlatBuffers server over the local network. The Raspberry Pi stays in charge of LED layout, smoothing, calibration and driving the WS2812 strip. No Hue bridge or extra HDMI device is required.
+
+On the TV and in HyperHDR, the app appears as **Overscan-HyperHDR**.
 
 > **Based on [Overscan](https://github.com/burkben/Overscan) by [burkben](https://github.com/burkben) and contributors.** The capture path, the protected-content fallback and the panel/service design come from that project. This one replaces its Philips Hue output with HyperHDR. If you have Hue lights, use Overscan. See [Credits](#credits).
 
