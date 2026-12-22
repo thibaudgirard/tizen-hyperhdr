@@ -70,7 +70,7 @@ This command assumes that only one TV is connected. If a certificate error occur
 | Prime Video app | Works |
 | Nuvio app | Works |
 | PS5 over HDMI | Works |
-| Netflix on PS5 | Not tested |
+| Netflix on PS5 | Works |
 | Disney+ | Not tested |
 
 The steps below are for testing another TV or a new version in more depth.
