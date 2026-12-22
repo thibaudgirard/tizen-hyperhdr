@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Base manifest for the package. Root package id/version/api-version (5) are
      defined here; the referenced service project's manifest is merged in. -->
-<manifest xmlns="http://tizen.org/ns/packages" package="org.overscan.hyperhdr" version="0.2.2" api-version="5">
+<manifest xmlns="http://tizen.org/ns/packages" package="org.overscan.hyperhdr" version="0.2.3" api-version="5">
   <profile name="tv" />
   <ui-application appid="org.overscan.hyperhdr.ui"
                   exec="HyperHdrUi.dll"
@@ -11,7 +11,7 @@
                   nodisplay="false"
                   launch_mode="single">
     <label>Overscan-HyperHDR</label>
-    <icon>tizenhuesync.png</icon>
+    <icon>icon.png</icon>
   </ui-application>
   <privileges>
     <privilege>http://tizen.org/privilege/appmanager.launch</privilege>

@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 with zipfile.ZipFile(sys.argv[1]) as z:
     names = set(z.namelist())
-    required = {"bin/Core.dll", "bin/Google.FlatBuffers.dll", "shared/res/tizenhuesync.png",
+    required = {"bin/Core.dll", "bin/Google.FlatBuffers.dll", "shared/res/icon.png",
                 "res/licenses/Overscan.txt","res/licenses/tizen-os-ambilight.txt","res/licenses/FlatBuffers.txt",
                 "res/licenses/InstrumentSans-OFL.txt","res/panel/edges.png",
                 "res/fonts/InstrumentSans-Medium.ttf","res/fonts/InstrumentSans-SemiBold.ttf"}
