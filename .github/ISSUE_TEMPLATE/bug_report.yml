@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work on your TV
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private details such as IP addresses, account names, certificates and device IDs (DUID) from text and photos.
+  - type: input
+    id: version
+    attributes: { label: App version, placeholder: "0.2.3" }
+    validations: { required: true }
+  - type: input
+    id: tv
+    attributes: { label: TV model and year, placeholder: "QE75Q60R, 2019" }
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes: { label: Tizen or firmware version, placeholder: "Tizen 5.0, firmware 1510.0" }
+    validations: { required: true }
+  - type: input
+    id: hyperhdr
+    attributes: { label: HyperHDR version and computer it runs on, placeholder: HyperHDR 22 on a Raspberry Pi 4 }
+  - type: dropdown
+    id: certificate
+    attributes:
+      label: Certificate level used to sign the app
+      options: [Partner, Public, Tizen certificate, "I don't know"]
+  - type: input
+    id: source
+    attributes: { label: What was playing, placeholder: "Netflix app, or a console over HDMI" }
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the exact message shown in the panel. A photo of the screen helps.
+    validations: { required: true }

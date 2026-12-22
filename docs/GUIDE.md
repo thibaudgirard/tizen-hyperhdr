@@ -63,14 +63,17 @@ This command assumes that only one TV is connected. If a certificate error occur
 
 ## Test matrix on the 75Q60R, firmware 1510.0
 
-| Source | Overscan, in our tests | This project, 0.1.0 |
-|---|---|---|
-| Native YouTube | Works | To test |
-| Native Netflix | Works | To test |
-| Native Prime Video | Works | To test |
-| PS5 over HDMI, game | Works | To test |
-| Netflix on PS5 | Works | To test |
-| Disney+ | Not tested | To test |
+| Source | Version 0.2.3 |
+|---|---|
+| YouTube app | Works |
+| Netflix app | Works |
+| Prime Video app | Works |
+| Nuvio app | Works |
+| PS5 over HDMI | Works |
+| Netflix on PS5 | Not tested |
+| Disney+ | Not tested |
+
+The steps below are for testing another TV or a new version in more depth.
 
 For each row, note the capture mode, resolution, confirmed images/s, edge orientation and colour changes. If capture is refused and no sampler is available, no usable video pixels can be sent. The success of the Hue version does not by itself prove that full frames are available.
 

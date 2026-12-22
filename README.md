@@ -4,17 +4,31 @@ Ambient lighting for Samsung TVs, driven by [HyperHDR](https://github.com/awawa-
 
 > **Based on [Overscan](https://github.com/burkben/Overscan) by [burkben](https://github.com/burkben) and contributors.** The capture path, the protected-content fallback and the panel/service design come from that project. This one replaces its Philips Hue output with HyperHDR. If you have Hue lights, use Overscan. See [Credits](#credits).
 
-**Version 0.2.3, tested on a Samsung 75Q60R.** It has a redesigned English panel, a new icon and capture fixes ported from Overscan 1.2.10. Other TV models have not been tested. Packages are on the [releases page](https://github.com/thibaudgirard/tizen-hyperhdr/releases).
+![The panel while the lights are following the TV, with one colour along each edge](docs/images/panel-streaming.png)
 
-With version 0.1.3 and a partner-level certificate (Apps2Samsung), the service starts by itself when the TV boots and resumes the saved session (confirmed on the 75Q60R). Resuming by launching the panel over SDB was confirmed on the Samsung 75Q60R with version 0.1.1. Version 0.1.2 closes the panel on the first HyperHDR acknowledgement while a session is resuming. That automatic close has yet to be verified on the TV.
+- **Runs on the TV itself.** It works with the TV's own apps as well as HDMI sources, and can resume by itself when the TV turns on.
+- **Checks your strip for you.** While the panel is open, each edge has its own colour, so the wall shows whether the LEDs work and are the right way round.
+- **Set up with the remote.** Changed settings can be applied while the lights are running.
+
+## Compatibility
+
+Tested on one TV so far, a **Samsung 75Q60R** (2019, firmware 1510.0), with version 0.2.3. YouTube, Netflix, Prime Video, Nuvio and a PS5 over HDMI all work. The package targets Tizen 5.0 and relies on private capture functions in the TV's firmware, so other models may not work. If you try one, please [report the result](https://github.com/thibaudgirard/tizen-hyperhdr/issues).
+
+You need [HyperHDR](https://github.com/awawa-dev/HyperHDR) on your network, and a Samsung account to sign the app for your TV. Starting when the TV turns on requires a Partner-level certificate, which Apps2Samsung can create.
+
+## Get started
+
+Download the TPK from the [releases page](https://github.com/thibaudgirard/tizen-hyperhdr/releases), then follow the guide:
 
 - **[Install on the TV, step by step](docs/SETUP.md)**: Developer Mode, Partner signing with Apps2Samsung, HyperHDR settings
 - [Build, test and technical guide](docs/GUIDE.md)
 - [Origins and architecture](docs/ARCHITECTURE.md)
 
-## Quick start
+![Editing the HyperHDR address with the remote](docs/images/panel-edit-address.png)
 
-The TPK must be signed for your TV before installation: follow the [installation guide](docs/SETUP.md). Then, for a first try, enable the Flatbuffers Server on the Pi, enter its IPv4 address in the TV panel, and keep port 19400, priority 150, 640 × 360 capture, 96 × 54 output and the 10 images/s cap. While streaming, the edges of the panel light up in one colour per side, so you can check that the strip matches. Turn on **Resume when the TV turns on** if you want it, select **Start**, then press Back to return to what you were watching. Reopen the panel at any time to control the service.
+*Both pictures come from the desktop preview. Text can look slightly different on a TV.*
+
+## How it captures
 
 **Full image** mode sends a downscaled copy of the capture. **Edge colours** mode sends a synthetic image built from measurements around the edges of the screen. The latter is enough for an LED strip, but its centre does not represent what is on screen.
 
